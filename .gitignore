@@ -1,0 +1,5 @@
+node_modules/
+*.db
+extension-settings.json
+extensions/*/
+!extensions/README.md

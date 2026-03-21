@@ -1,0 +1,16 @@
+# Acente Plus — Proje Kuralları
+
+## 1. Mimari
+- Ana pencere `nodeIntegration: true` ile çalışır.
+- IPC Bridge: `preload.js` üzerinden `contextBridge` ile bağlantı kurulur.
+- Menü kapalıdır (`setMenu(null)`).
+
+## 2. Güncelleme Mekanizması
+- `electron-updater` ile GitHub Releases üzerinden otomatik güncelleme yapılır.
+- Sadece paketlenmiş sürümde (`app.isPackaged === true`) çalışır.
+- Güncelleme zorunlu tutulur; kullanıcı "Daha Sonra" derse `app-lockout` eventi tetiklenir.
+
+## 3. Geliştirme Kısıtlamaları
+- Ana mantık `main.js` içindedir.
+- UI `index.html` içindedir.
+- Kısayollar: `F12` → Main Window DevTools.

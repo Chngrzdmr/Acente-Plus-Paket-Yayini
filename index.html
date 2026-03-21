@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="tr" data-bs-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Acente Plus</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="app.css" rel="stylesheet">
+    <style>
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="spinner-border text-light mb-3" role="status"></div>
+        <h5 id="loading-text">İşlem Yapılıyor...</h5>
+    </div>
+
+    <!-- Güncelleme Zorunlu Ekranı -->
+    <div id="lockout-overlay">
+        <div class="lockout-card">
+            <div class="lockout-icon"><i class="fas fa-shield-virus"></i></div>
+            <h2 class="lockout-title">Erişim Kısıtlandı</h2>
+            <p class="lockout-text" id="lockout-message">Yeni bir sürüm mevcut. Lütfen güncelleyin.</p>
+            <button class="btn btn-warning fw-bold px-5 py-2 btn-lg" onclick="location.reload()">GÜNCELLE</button>
+        </div>
+    </div>
+
+    <div id="sidebar">
+        <div class="sidebar-header">
+            <h3><i class="fa-solid fa-building me-2 text-warning"></i>Acente Plus <small id="app-version-display" class="text-white-50" style="font-size: 0.4em;"></small></h3>
+        </div>
+        <ul class="list-unstyled components">
+            <li class="active" id="menu-excel">
+                <a href="#" onclick="switchView('excel')">
+                    <span><i class="fa-solid fa-file-excel me-2"></i>Excel Kontrol</span>
+                </a>
+            </li>
+            <li id="menu-gsheets-settings">
+                <a href="#" onclick="switchView('gsheets-settings')">
+                    <span><i class="fa-solid fa-gears me-2"></i>Sheets Ayarları</span>
+                </a>
+            </li>
+        </ul>
+        <div id="sidebar-alert" class="p-2 mt-auto" style="font-size: 0.8em;"></div>
+    </div>
+
+    <div id="content-wrapper">
+        <div class="global-header">
+            <button type="button" id="sidebarCollapse" class="btn btn-dark btn-sm"><i class="fas fa-bars"></i></button>
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <button class="btn btn-outline-secondary btn-sm" onclick="toggleDarkMode()"><i class="fas fa-moon"></i></button>
+            </div>
+        </div>
+
+        <div id="browser-container">
+            <!-- Excel Kontrol View -->
+            <div id="excel-view" class="container-fluid py-4">
+                <div class="row justify-content-center">
+                    <div class="col-lg-10">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-header bg-success text-white py-3">
+                                <h5 class="mb-0"><i class="fa-solid fa-file-export me-2"></i>Üretim Listesi Senkronizasyonu</h5>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="alert alert-info border-0 shadow-sm mb-4">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    İndirdiğiniz <strong>TaliUretimListesi.xlsx</strong> dosyasını seçerek Google Sheets üzerindeki listenize eksik poliçeleri ekleyebilirsiniz.
+                                </div>
+                                
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold">Excel Dosyası Seçin</label>
+                                    <div class="input-group">
+                                        <input type="text" id="excel-path-display" class="form-control" placeholder="Dosya seçilmedi..." readonly>
+                                        <button class="btn btn-outline-success" onclick="selectExcelFile()">Gözat...</button>
+                                    </div>
+                                </div>
+
+                                <div class="text-center mt-5">
+                                    <button class="btn btn-success btn-lg px-5 shadow-sm fw-bold" id="btn-run-sync" onclick="runSync()" disabled>
+                                        <i class="fas fa-sync-alt me-2"></i>Kıyasla ve Sheets'e Aktar
+                                    </button>
+                                </div>
+
+                                <div id="sync-result" class="mt-4" style="display:none;">
+                                    <div class="card border-0 bg-light p-3">
+                                        <div id="sync-result-msg" class="fw-bold"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sheets Ayarları View -->
+            <div id="gsheets-settings-view" class="container-fluid py-4" style="display:none;">
+                <div class="row justify-content-center">
+                    <div class="col-lg-10">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-header bg-dark text-white py-3">
+                                <h5 class="mb-0"><i class="fa-solid fa-gears me-2"></i>Google Sheets Bağlantı Ayarları</h5>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Service Account JSON Dosyası</label>
+                                    <div class="input-group">
+                                        <input type="text" id="gs-json-path" class="form-control" placeholder="JSON dosyasını seçin..." readonly>
+                                        <button class="btn btn-outline-dark" onclick="selectJsonFile()">Seç</button>
+                                    </div>
+                                    <small class="text-muted">Google Cloud Console'dan aldığınız .json erişim dosyası.</small>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Spreadsheet ID</label>
+                                    <input type="text" id="gs-spreadsheet-id" class="form-control" placeholder="Google Sheets URL'sindeki uzun karakter dizisi...">
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Sayfa (Tab) Adı</label>
+                                    <input type="text" id="gs-sheet-name" class="form-control" value="Sayfa1" placeholder="Excel verilerinin aktarılacağı sayfa adı...">
+                                </div>
+
+                                <div class="mt-4 border-top pt-3 text-end">
+                                    <button class="btn btn-primary px-4 fw-bold" onclick="saveSettings()">AYARLARI KAYDET</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const { ipcRenderer } = require('electron');
+        let isDarkMode = false;
+        let selectedExcelPath = '';
+
+        // UI Helpers
+        function showLoading(text) {
+            document.getElementById('loading-text').innerText = text;
+            document.getElementById('loading-overlay').style.display = 'flex';
+        }
+        function hideLoading() { document.getElementById('loading-overlay').style.display = 'none'; }
+
+        // Settings
+        async function loadSettings() {
+            const settings = await ipcRenderer.invoke('get-gsheets-settings');
+            document.getElementById('gs-json-path').value = settings.jsonPath || '';
+            document.getElementById('gs-spreadsheet-id').value = settings.spreadsheetId || '';
+            document.getElementById('gs-sheet-name').value = settings.sheetName || 'Sayfa1';
+        }
+
+        async function selectJsonFile() {
+            const path = await ipcRenderer.invoke('select-gsheets-json');
+            if (path) document.getElementById('gs-json-path').value = path;
+        }
+
+        async function saveSettings() {
+            const settings = {
+                jsonPath: document.getElementById('gs-json-path').value,
+                spreadsheetId: document.getElementById('gs-spreadsheet-id').value,
+                sheetName: document.getElementById('gs-sheet-name').value
+            };
+            await ipcRenderer.invoke('save-gsheets-settings', settings);
+            alert('Ayarlar kaydedildi!');
+        }
+
+        // Excel Actions
+        async function selectExcelFile() {
+            const path = await ipcRenderer.invoke('select-excel-file');
+            if (path) {
+                selectedExcelPath = path;
+                document.getElementById('excel-path-display').value = path;
+                document.getElementById('btn-run-sync').disabled = false;
+            }
+        }
+
+        async function runSync() {
+            if (!selectedExcelPath) return;
+            showLoading('Senkronizasyon Yapılıyor...');
+            const result = await ipcRenderer.invoke('run-excel-sync', selectedExcelPath);
+            hideLoading();
+
+            const resDiv = document.getElementById('sync-result');
+            const resMsg = document.getElementById('sync-result-msg');
+            resDiv.style.display = 'block';
+            
+            if (result.success) {
+                resMsg.className = 'fw-bold text-success';
+                resMsg.innerText = '✅ ' + result.message;
+            } else {
+                resMsg.className = 'fw-bold text-danger';
+                resMsg.innerText = '❌ Hata: ' + result.error;
+            }
+        }
+
+        // Init
+        ipcRenderer.on('app-version', v => { document.getElementById('app-version-display').textContent = 'v' + v; });
+        
+        function switchView(view) {
+            document.querySelectorAll('#browser-container > div').forEach(el => el.style.display = 'none');
+            const target = document.getElementById(view + '-view');
+            if (target) target.style.display = 'block';
+            document.querySelectorAll('#sidebar li').forEach(li => li.classList.remove('active'));
+            document.getElementById('menu-' + view).classList.add('active');
+        }
+
+        function toggleDarkMode() {
+            isDarkMode = !isDarkMode;
+            document.documentElement.setAttribute('data-bs-theme', isDarkMode ? 'dark' : 'light');
+            document.body.classList.toggle('dark-layout', isDarkMode);
+        }
+
+        document.getElementById('sidebarCollapse').addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('collapsed');
+            document.getElementById('content-wrapper').classList.toggle('expanded');
+        });
+
+        loadSettings();
+    </script>
+</body>
+</html>

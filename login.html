@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Acente Plus — Giriş</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #212529;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            -webkit-app-region: drag;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 350px;
+            background: #2c3034;
+            border: 1px solid #373b3e;
+            border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            padding: 2rem;
+            -webkit-app-region: no-drag;
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 2rem;
+            color: white;
+        }
+
+        .login-header i {
+            font-size: 3rem;
+            color: #4f46e5;
+            margin-bottom: 10px;
+        }
+
+        .form-control {
+            background: #212529;
+            border: 1px solid #373b3e;
+            color: #fff;
+        }
+
+        .form-control:focus {
+            background: #212529;
+            color: #fff;
+            border-color: #4f46e5;
+            box-shadow: 0 0 0 0.25rem rgba(79, 70, 229, 0.25);
+        }
+
+        .btn-login {
+            width: 100%;
+            padding: 10px;
+            font-weight: bold;
+            margin-top: 10px;
+            background: #4f46e5;
+            border: none;
+        }
+
+        .btn-login:hover {
+            background: #4338ca;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            color: #6c757d;
+            cursor: pointer;
+            -webkit-app-region: no-drag;
+        }
+
+        .close-btn:hover {
+            color: #fff;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="close-btn" id="btnClose"><i class="fas fa-times"></i></div>
+
+    <div class="login-card">
+        <div class="login-header">
+            <i class="fa-solid fa-building"></i>
+            <h3>Acente Plus</h3>
+            <p class="text-secondary small">Lütfen giriş yapınız</p>
+        </div>
+
+        <form id="loginForm">
+            <div class="mb-3">
+                <input type="text" class="form-control" id="username" placeholder="Kullanıcı Adı" required value="Demo">
+            </div>
+            <div class="mb-3">
+                <input type="password" class="form-control" id="password" placeholder="Şifre" required value="1234">
+            </div>
+            <div class="alert alert-danger d-none small p-2" id="errorMsg"></div>
+            <button type="submit" class="btn btn-primary btn-login">GİRİŞ YAP</button>
+        </form>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+
+        document.getElementById('btnClose').addEventListener('click', () => {
+            ipcRenderer.send('app-quit');
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            if (username && password) {
+                ipcRenderer.send('login-attempt', { username, password });
+            }
+        });
+
+        ipcRenderer.on('login-fail', (e, msg) => {
+            const el = document.getElementById('errorMsg');
+            el.innerText = msg;
+            el.classList.remove('d-none');
+        });
+    </script>
+</body>
+
+</html>
