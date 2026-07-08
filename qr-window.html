@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doğanium Ruhsat QR</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+
+    :root {
+      --bg-gradient: linear-gradient(135deg, #18181c 0%, #0c0c0e 100%);
+      --bg-card: rgba(30, 30, 36, 0.7);
+      --bg-input: rgba(40, 40, 48, 0.5);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --text-primary: #f4f4f5;
+      --text-secondary: #a1a1aa;
+      --accent: #10b981; /* Emerald Green */
+      --accent-hover: #059669;
+      --accent-glow: rgba(16, 185, 129, 0.25);
+      --accent-blue: #3b82f6;
+      --accent-blue-hover: #2563eb;
+      --error: #ef4444;
+      --warning: #f59e0b;
+      --font-family: 'Outfit', 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: var(--font-family);
+      background: var(--bg-gradient);
+      color: var(--text-primary);
+      width: 380px;
+      height: 520px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Title Bar */
+    header {
+      height: 48px;
+      background: rgba(0, 0, 0, 0.2);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 16px;
+      -webkit-app-region: drag;
+    }
+
+    .title {
+      font-weight: 500;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #fff;
+    }
+
+    .title-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 10px var(--accent);
+      animation: pulse 2s infinite;
+    }
+
+    .close-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+      transition: all 0.2s ease;
+      font-size: 18px;
+    }
+
+    .close-btn:hover {
+      background: rgba(239, 68, 68, 0.2);
+      color: #ef4444;
+    }
+
+    /* Main Content Area */
+    main {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 16px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+    }
+
+    /* Custom Scrollbar styling */
+    main::-webkit-scrollbar {
+      width: 4px;
+    }
+    main::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+    }
+
+    /* QR Code Display Container */
+    .qr-container {
+      width: 170px;
+      height: 170px;
+      background: white;
+      padding: 10px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 20px var(--accent-glow);
+      position: relative;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .qr-container:hover {
+      transform: scale(1.03);
+      box-shadow: 0 0 25px var(--accent-glow), inset 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    .qr-container canvas {
+      width: 150px;
+      height: 150px;
+      display: block;
+    }
+
+    /* Loading Spinner */
+    .loader-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(255, 255, 255, 0.05);
+      border-top: 3px solid var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    .loading-text {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    /* Notice box (when no Doğanium is found) */
+    .notice {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px dashed rgba(245, 158, 11, 0.3);
+      color: #fbbf24;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      width: 100%;
+      text-align: center;
+      line-height: 1.4;
+      margin-bottom: 4px;
+    }
+
+    /* Form Fields Styling */
+    .form-group {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      width: 100%;
+    }
+
+    label {
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-secondary);
+    }
+
+    input {
+      width: 100%;
+      height: 38px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0 12px;
+      color: white;
+      font-family: var(--font-family);
+      font-size: 13px;
+      font-weight: 500;
+      outline: none;
+      transition: all 0.2s ease;
+      letter-spacing: 0.5px;
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+      background: rgba(40, 40, 48, 0.8);
+    }
+
+    /* Buttons */
+    .btn-group {
+      width: 100%;
+      display: flex;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .btn {
+      height: 42px;
+      flex: 1;
+      border-radius: 8px;
+      font-family: var(--font-family);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      transition: all 0.2s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent) 0%, #059669 100%);
+      color: white;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    /* Custom Toast Tooltip */
+    .qr-string-preview {
+      width: 100%;
+      text-align: center;
+      font-family: monospace;
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: rgba(0, 0, 0, 0.2);
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      word-break: break-all;
+    }
+
+    /* Animations */
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    /* Screen management */
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Window Header / Drag area -->
+  <header>
+    <div class="title">
+      <div class="title-dot"></div>
+      <span>Doğanium Ruhsat QR</span>
+    </div>
+    <button class="close-btn" onclick="window.close()" title="Kapat">&times;</button>
+  </header>
+
+  <!-- Loading Screen -->
+  <div id="loader-screen" class="loader-container">
+    <div class="spinner"></div>
+    <div class="loading-text">Doğanium verileri okunuyor...</div>
+  </div>
+
+  <!-- Main Working Screen -->
+  <main id="main-content" class="hidden">
+    <!-- Notice box for Doganium not found / manually entering -->
+    <div id="doganium-notice" class="notice hidden">
+      Doğanium ekranı bulunamadı. Değerleri el ile girebilir veya Doğanium'u açıp tekrar okutabilirsiniz.
+    </div>
+
+    <!-- QR Code Canvas Container -->
+    <div class="qr-container">
+      <canvas id="qr-canvas"></canvas>
+    </div>
+
+    <!-- Live QR code text preview -->
+    <div id="qr-preview" class="qr-string-preview">
+      —
+    </div>
+
+    <!-- Plate / Serial inputs -->
+    <div class="input-row">
+      <div class="form-group">
+        <label for="plate-input">Plaka</label>
+        <input type="text" id="plate-input" placeholder="06XXX000" maxlength="15">
+      </div>
+      <div class="form-group">
+        <label for="serial-input">Seri No</label>
+        <input type="text" id="serial-input" placeholder="HZ123456" maxlength="15">
+      </div>
+    </div>
+
+    <!-- TC/VKN input -->
+    <div class="form-group" style="width: 100%;">
+      <label for="tc-input">TC / VKN</label>
+      <input type="text" id="tc-input" placeholder="11111111111" maxlength="11">
+    </div>
+
+    <!-- Buttons -->
+    <div class="btn-group">
+      <button id="btn-re-read" class="btn btn-secondary" onclick="fetchDoganiumData()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+        Yeniden Oku
+      </button>
+      <button id="btn-copy" class="btn btn-primary" onclick="copyToClipboard()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>Kopyala</span>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    const { ipcRenderer, clipboard } = require('electron');
+    const QRCode = require('qrcode');
+
+    // UI elements
+    const loaderScreen = document.getElementById('loader-screen');
+    const mainContent = document.getElementById('main-content');
+    const doganiumNotice = document.getElementById('doganium-notice');
+    const qrCanvas = document.getElementById('qr-canvas');
+    const qrPreview = document.getElementById('qr-preview');
+    
+    const plateInput = document.getElementById('plate-input');
+    const serialInput = document.getElementById('serial-input');
+    const tcInput = document.getElementById('tc-input');
+    const btnCopy = document.getElementById('btn-copy');
+
+    let currentQrText = "";
+    let isShop = false;
+
+    // Register dynamic update listeners
+    [plateInput, serialInput, tcInput].forEach(input => {
+      input.addEventListener('input', () => {
+        formatInputs();
+        generateQR();
+      });
+    });
+
+    // Auto format inputs on typing
+    function formatInputs() {
+      // Plate: uppercase, alphanumeric, no spaces
+      plateInput.value = plateInput.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      
+      // Serial No: uppercase, alphanumeric, no spaces
+      serialInput.value = serialInput.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+      
+      // TC/VKN: digits only
+      tcInput.value = tcInput.value.replace(/[^0-9]/g, '');
+    }
+
+    // Trigger QR code generation on Canvas
+    function generateQR() {
+      const plate = plateInput.value.trim();
+      const serial = serialInput.value.trim();
+      const tc = tcInput.value.trim();
+
+      // Format is: SERIALNO-PLATE-TCVKN
+      currentQrText = `${serial}-${plate}-${tc}`;
+      qrPreview.textContent = currentQrText || "—";
+
+      // Render QR
+      QRCode.toCanvas(qrCanvas, currentQrText, {
+        width: 150,
+        margin: 1,
+        color: {
+          dark: '#000000',
+          light: '#ffffff'
+        },
+        errorCorrectionLevel: 'M'
+      }, (err) => {
+        if (err) console.error('QR code generation error:', err);
+      });
+    }
+
+    // Copy formatted QR text to system clipboard
+    function copyToClipboard() {
+      if (!currentQrText) return;
+      
+      clipboard.writeText(currentQrText);
+      
+      // Visual feedback
+      const origHtml = btnCopy.innerHTML;
+      btnCopy.classList.remove('btn-primary');
+      btnCopy.style.background = '#047857'; // solid dark green
+      btnCopy.querySelector('span').textContent = 'Kopyalandı!';
+      btnCopy.querySelector('svg').outerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+      
+      setTimeout(() => {
+        btnCopy.innerHTML = origHtml;
+        btnCopy.style.background = ''; // restore gradient from css class
+        btnCopy.classList.add('btn-primary');
+      }, 1500);
+    }
+
+    // Fetch details from Doganium/Potus (via powershell automation)
+    async function fetchAgencyData() {
+      // Show loading
+      loaderScreen.classList.remove('hidden');
+      mainContent.classList.add('hidden');
+      doganiumNotice.classList.add('hidden');
+
+      try {
+        // First determine active agency
+        const settings = await ipcRenderer.invoke('get-user-settings');
+        isShop = settings && settings.mainAgency && settings.mainAgency.includes("Sigorta Shop");
+
+        // Apply UI translations dynamically
+        const appTitle = isShop ? "Potus Ruhsat QR" : "Doğanium Ruhsat QR";
+        document.title = appTitle;
+        document.querySelector('header .title span').textContent = appTitle;
+        
+        const loaderText = isShop ? "Potus verileri okunuyor..." : "Doğanium verileri okunuyor...";
+        document.querySelector('#loader-screen .loading-text').textContent = loaderText;
+
+        const noticeText = isShop 
+          ? "Potus ekranı bulunamadı. Değerleri el ile girebilir veya Potus'u açıp tekrar okutabilirsiniz."
+          : "Doğanium ekranı bulunamadı. Değerleri el ile girebilir veya Doğanium'u açıp tekrar okutabilirsiniz.";
+        doganiumNotice.textContent = noticeText;
+
+        // Fetch data
+        const ipcHandler = isShop ? 'read-potus-data' : 'read-doganium-data';
+        const res = await ipcRenderer.invoke(ipcHandler);
+        console.log(`${isShop ? 'Potus' : 'Doganium'} data result:`, res);
+
+        // Hide loading
+        loaderScreen.classList.add('hidden');
+        mainContent.classList.remove('hidden');
+
+        if (res && res.success) {
+          // Format values on read
+          serialInput.value = (res.belgeNo || "").replace(/\s+/g, '').toUpperCase();
+          plateInput.value = (res.plaka || "").replace(/\s+/g, '').toUpperCase();
+          tcInput.value = (res.tc || "").replace(/\s+/g, '').replace(/[^0-9]/g, '');
+        } else {
+          // Soft error: show notice and empty inputs so they can manually type
+          doganiumNotice.classList.remove('hidden');
+          serialInput.value = "";
+          plateInput.value = "";
+          tcInput.value = "";
+        }
+      } catch (err) {
+        console.error('Failed to fetch agency data:', err);
+        loaderScreen.classList.add('hidden');
+        mainContent.classList.remove('hidden');
+        doganiumNotice.classList.remove('hidden');
+      }
+
+      // Generate initial QR
+      formatInputs();
+      generateQR();
+    }
+
+    // Handle trigger from main process (if menu is clicked when window is already open)
+    ipcRenderer.on('fetch-doganium-data-trigger', () => {
+      fetchAgencyData();
+    });
+
+    // Start loading on startup
+    window.addEventListener('DOMContentLoaded', () => {
+      fetchAgencyData();
+    });
+  </script>
+</body>
+</html>

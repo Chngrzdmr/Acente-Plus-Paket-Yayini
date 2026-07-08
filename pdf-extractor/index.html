@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acente Plus — PDF Poliçe No Çıkarıcı</title>
+    <!-- Outfit & Inter Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Custom Style -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Background glow elements for aesthetics -->
+    <div class="glow-bg">
+        <div class="glow-sphere sphere-1"></div>
+        <div class="glow-sphere sphere-2"></div>
+    </div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-title">
+                <i class="fa-solid fa-file-invoice-dollar logo-icon"></i>
+                <div>
+                    <h1>Poliçe PDF Veri Çıkarıcı</h1>
+                    <p class="subtitle">PDF poliçelerinden poliçe numaralarını otomatik olarak ayıklar</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button id="btn-settings-toggle" class="icon-btn-secondary" title="Kuralları Düzenle">
+                    <i class="fa-solid fa-sliders"></i> Ayarlar / Kurallar
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <main class="app-main">
+            <!-- Left Side: Drop Zone -->
+            <section class="drop-section">
+                <div id="pdf-drop-zone" class="drop-zone">
+                    <input type="file" id="pdf-file-input" multiple accept=".pdf" class="file-input">
+                    <div class="drop-zone-content">
+                        <div class="icon-wrapper">
+                            <i class="fa-solid fa-cloud-arrow-up cloud-icon"></i>
+                        </div>
+                        <h2>PDF Dosyalarını Sürükleyin veya Seçin</h2>
+                        <p class="drop-hint">Çoklu seçim yapabilir, toplu olarak sürükleyip bırakabilirsiniz.</p>
+                        <button class="btn-primary-glow btn-browse">
+                            <i class="fa-solid fa-folder-open"></i> Dosya Seç
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Side: Results & List -->
+            <section class="results-section">
+                <div class="section-card">
+                    <div class="card-header">
+                        <div class="header-left">
+                            <i class="fa-solid fa-list-check card-icon"></i>
+                            <h2>Sonuç Listesi <span id="results-count" class="badge">0 Dosya</span></h2>
+                        </div>
+                        <div class="header-right">
+                            <!-- Search / Filter input -->
+                            <div class="search-box">
+                                <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                                <input type="text" id="results-filter" placeholder="Listede ara...">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Results table container -->
+                    <div class="table-container">
+                        <table id="results-table">
+                            <thead>
+                                <tr>
+                                    <th width="30%">Dosya Adı</th>
+                                    <th width="10%">Şirket</th>
+                                    <th width="10%">Ürün</th>
+                                    <th width="34%">Poliçe Numarası (Düzenlenebilir)</th>
+                                    <th width="8%" style="text-align: center;">Durum</th>
+                                    <th width="8%" style="text-align: center;">Kaldır</th>
+                                </tr>
+                            </thead>
+                            <tbody id="results-body">
+                                <tr class="empty-state">
+                                    <td colspan="6">
+                                        <div class="empty-state-content">
+                                            <i class="fa-solid fa-file-pdf"></i>
+                                            <p>Henüz PDF dosyası yüklenmedi.</p>
+                                            <span class="sub-text">PDF dosyalarını sol taraftaki alana sürükleyip bırakarak başlayın.</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Footer actions inside card -->
+                    <div class="card-footer">
+                        <div class="footer-info">
+                            <span id="success-count" class="text-success"><i class="fa-solid fa-circle-check"></i> 0 Başarılı</span>
+                            <span id="fail-count" class="text-danger"><i class="fa-solid fa-circle-xmark"></i> 0 Bulunamadı</span>
+                        </div>
+                        <div class="footer-buttons">
+                            <button id="btn-clear" class="btn-danger-outline" disabled>
+                                <i class="fa-solid fa-trash-can"></i> Listeyi Temizle
+                            </button>
+                            <button id="btn-copy" class="btn-success-glow" disabled>
+                                <i class="fa-solid fa-copy"></i> Tümünü Kopyala
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Settings Drawer (Kurallar ve Regex Ayarları) -->
+    <div id="settings-drawer" class="drawer">
+        <div class="drawer-content">
+            <div class="drawer-header">
+                <h2><i class="fa-solid fa-sliders text-success"></i> Çıkarma Kuralları & Regex</h2>
+                <button id="btn-settings-close" class="drawer-close-btn">&times;</button>
+            </div>
+            <div class="drawer-body">
+                <p class="drawer-desc">Sistem PDF dosyalarındaki metinleri okur ve aşağıdaki anahtar kelimelere göre poliçe numarasını ayıklar. Yeni kural ekleyebilir veya mevcut olanları düzenleyebilirsiniz.</p>
+                
+                <!-- Custom rules form -->
+                <div class="rules-form">
+                    <h3>Yeni Kural Ekle</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="rule-name">Kural/Şirket Adı</label>
+                            <input type="text" id="rule-name" placeholder="Örn: Allianz, Sompo vb.">
+                        </div>
+                        <div class="form-group">
+                            <label for="rule-keyword">Aranacak Kelime</label>
+                            <input type="text" id="rule-keyword" placeholder="Örn: Poliçe No, Referans:">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group flex-grow">
+                            <label for="rule-regex">Regex Deseni (Boş bırakılırsa kelimeden sonraki sayıları alır)</label>
+                            <input type="text" id="rule-regex" placeholder="Örn: \d{7,10}">
+                        </div>
+                        <button id="btn-add-rule" class="btn-primary-glow align-bottom">
+                            <i class="fa-solid fa-plus"></i> Ekle
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Rules list -->
+                <div class="rules-list-container">
+                    <h3>Mevcut Kurallar (Öncelik Sırasına Göre)</h3>
+                    <div class="rules-list-header">
+                        <span>Kural/Şirket</span>
+                        <span>Eşleşen Kelime / Regex</span>
+                        <span>Aksiyon</span>
+                    </div>
+                    <div id="rules-list" class="rules-list">
+                        <!-- JS renders rules here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Notification/Toast Container -->
+    <div id="notification-container" class="notification-container"></div>
+
+    <!-- Load Local PDF.js Scripts -->
+    <script src="lib/pdf.min.js"></script>
+    <script>
+        // Set worker path locally
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+    </script>
+    <!-- Custom Script -->
+    <script src="app.js"></script>
+</body>
+</html>

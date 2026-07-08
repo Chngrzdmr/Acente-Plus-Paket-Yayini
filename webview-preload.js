@@ -1,0 +1,200 @@
+// Preload script for Tramer webviews
+(function(){
+    try {
+        const DARK_CSS = `
+            :root { color-scheme: dark; --acente-bg: #121213; --acente-text: #e6e6e6; --acente-accent: #3391ff; }
+            html, body { background: var(--acente-bg) !important; color: var(--acente-text) !important; }
+            a { color: #3391ff !important; }
+            input, textarea, select, button, .form-control { background: #151618 !important; color: #e8e6e3 !important; border-color: #2b2b2b !important; caret-color: #e8e6e3 !important; }
+            .navbar-default .navbar-nav > li > a, .navbar-default .navbar-brand, .navbar-default .user-code, .navbar-default .nav--quick a { color: #e8e6e3 !important; }
+            .dropdown-menu, .ui-menu, .contextMenu { background-color: #0f1416 !important; border: 1px solid #2b2b2b !important; }
+            .dropdown-menu li a, .dropdown-menu a { color: #e8e6e3 !important; background: transparent !important; }
+            .dropdown-menu li:hover > a, .dropdown-menu li:focus > a, .dropdown-menu .active > a, .dropdown.open > a, .dropdown.show > a {
+                background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03)) !important;
+                color: #ffffff !important;
+                box-shadow: 0 6px 18px rgba(0,0,0,0.55) inset !important;
+                border-left: 4px solid var(--acente-accent) !important;
+            }
+            .navbar-default .navbar-nav > li:hover > a {
+                background: rgba(255,255,255,0.04) !important;
+                color: #ffffff !important;
+                outline: 2px solid rgba(51,145,255,0.10) !important;
+            }
+            .dropdown-menu { box-shadow: 0 8px 28px rgba(0,0,0,0.7) !important; }
+            body .dropdown-menu li:hover > a, body .dropdown-menu li:focus > a { background-color: rgba(255,255,255,0.08) !important; color: #ffffff !important; }
+            .navbar .fa, .dropdown-menu .fa { filter: none !important; color: #cfd6da !important; }
+
+            /* Tramer-specific aggressive overrides to cover remaining elements */
+            .container, .panel, .portlet, .card, .modal-content, .ui-widget, .dataTables_wrapper, table, th, td, .result, .search-result, .info-panel {
+                background-color: #0f1213 !important; color: #e6e6e6 !important; border-color: #222428 !important;
+            }
+            table th, table td { background: transparent !important; color: #e6e6e6 !important; }
+            .list-group-item, .panel-title, h1, h2, h3, h4, h5, h6, label, .field-label { color: #e6e6e6 !important; }
+            .btn, .button, .ui-button { background-color: #1a1c1d !important; color: #e6e6e6 !important; border-color: #2b2b2b !important; }
+            input[type="text"], input[type="password"], textarea, select, .form-control { background-color: #131516 !important; color: #e6e6e6 !important; border-color: #2b2b2b !important; }
+            .navbar, .navbar-default, header, .topbar { background-color: #0e0f10 !important; color: #e6e6e6 !important; }
+            .dropdown, .dropdown-menu, .contextMenu, .ui-menu { background-color: #0e1213 !important; }
+            a, a * { color: #4aa3ff !important; }
+            .fa, i, svg { color: #cfd6da !important; filter: none !important; }
+            img, svg { opacity: 0.98 !important; }
+            /* Reset potential inline background images colors that interfere */
+            [style*="background"] { background-color: transparent !important; }
+            /* force form placeholders readable */
+            ::-webkit-input-placeholder { color: #9aa0a6 !important; }
+            ::-moz-placeholder { color: #9aa0a6 !important; }
+            :-ms-input-placeholder { color: #9aa0a6 !important; }
+            /* lighten focus outlines */
+            :focus { outline: 2px solid rgba(51,145,255,0.14) !important; box-shadow: none !important; }
+        `;
+
+        function removeDarkReaderStylesInDoc(doc){
+            try{
+                if(!doc) return;
+                // remove style tags injected by DarkReader
+                var drStyles = doc.querySelectorAll('style[class^="darkreader"], style[class*="darkreader"], style.darkreader');
+                drStyles && drStyles.forEach && drStyles.forEach(function(st){ try{ st.remove(); }catch(e){} });
+                // remove darkreader-* classes on html/body
+                try {
+                    [doc.documentElement, doc.body].forEach(function(el){
+                        if(!el || !el.classList) return;
+                        Array.from(el.classList).filter(c => c && c.indexOf('darkreader')===0).forEach(function(c){ try{ el.classList.remove(c); }catch(e){} });
+                    });
+                } catch(e){}
+            } catch(e){}
+        }
+            window.addEventListener('message', function(ev){
+                try {
+                    var d = ev.data || {};
+                    if (d && d.type === 'acente-dark-toggle') {
+                        var prefer = d.prefer || null;
+                        if (d.enabled) {
+                            if (prefer === 'acente-css') {
+                                // force our CSS-based apply (skip DarkReader enable)
+                                try { removeDarkReaderStylesInDoc(document); } catch(e){}
+                                try {
+                                    if (!document.getElementById('acente-dark-style')) {
+                                        const s = document.createElement('style');
+                                        s.id = 'acente-dark-style';
+                                        s.type = 'text/css';
+                                        s.appendChild(document.createTextNode(DARK_CSS));
+                                        (document.head || document.documentElement).appendChild(s);
+                                    }
+                                } catch(e){}
+                                return;
+                            }
+                            apply();
+                        } else {
+                            remove();
+                            // attempt to clean same-origin iframes
+                            try {
+                                var ifr = document.querySelectorAll('iframe');
+                                for (var k=0;k<ifr.length;k++){
+                                    try{ removeDarkReaderStylesInDoc(ifr[k].contentDocument || (ifr[k].contentWindow && ifr[k].contentWindow.document)); }catch(e){}
+                                }
+                            } catch(e){}
+                        }
+                    }
+                } catch(e){}
+            });
+        async function apply() {
+            try {
+                // prefer DarkReader if available (do not remove existing extension styles here)
+                var DR = await ensureDarkReader();
+                if (DR) {
+                    try {
+                        if (!DR.isEnabled || !DR.isEnabled()) {
+                            try { DR.enable({brightness:100, contrast:100, sepia:0}, {mode:'dynamic'}); return; } catch(e){}
+                        } else {
+                            return; // already enabled
+                        }
+                    } catch(e){}
+                }
+                // fallback: inject our css if not already present
+                if (document.getElementById('acente-dark-style')) return;
+                const s = document.createElement('style');
+                s.id = 'acente-dark-style';
+                s.type = 'text/css';
+                s.appendChild(document.createTextNode(DARK_CSS));
+                (document.head || document.documentElement).appendChild(s);
+            } catch(e) { }
+        }
+
+        async function remove() {
+            try {
+                // try DarkReader.disable first
+                var DR = await ensureDarkReader();
+                if (DR) {
+                    try { DR.disable(); } catch(e){}
+                }
+            } catch(e){}
+            try { 
+                var s = document.getElementById('acente-dark-style'); if (s) s.remove(); 
+            } catch(e) {}
+            try { removeDarkReaderStylesInDoc(document); } catch(e) {}
+        }
+
+        apply();
+
+        function tryInjectIframe(iframe){
+            try {
+                var doc = iframe.contentDocument || iframe.contentWindow.document;
+                if (!doc) return;
+                if (doc.getElementById('acente-dark-style')) return;
+                var s2 = document.createElement('style');
+                s2.id = 'acente-dark-style';
+                s2.appendChild(document.createTextNode(DARK_CSS));
+                (doc.head || doc.documentElement).appendChild(s2);
+                // remove darkreader styles from this iframe too
+                try { removeDarkReaderStylesInDoc(doc); } catch(e){}
+            } catch(e) { return; }
+        }
+
+        var iframes = document.querySelectorAll('iframe');
+        for (var i=0;i<iframes.length;i++) tryInjectIframe(iframes[i]);
+        // also ensure DarkReader styles are removed from existing iframes
+        try { for (var j=0;j<iframes.length;j++){ try{ removeDarkReaderStylesInDoc(iframes[j].contentDocument || (iframes[j].contentWindow && iframes[j].contentWindow.document)); }catch(e){} } } catch(e){}
+
+        var mo = new MutationObserver(function(mutations){
+            mutations.forEach(function(m){
+                m.addedNodes && m.addedNodes.forEach(function(node){
+                    if (node && node.tagName === 'IFRAME'){
+                        node.addEventListener('load', function(){ tryInjectIframe(node); });
+                        tryInjectIframe(node);
+                    }
+                });
+            });
+        });
+        try { mo.observe(document.documentElement || document.body, {childList:true, subtree:true}); } catch(e){}
+
+        // Listen for postMessage toggles from host
+        window.addEventListener('message', function(ev){
+            try {
+                var d = ev.data || {};
+                if (d && d.type === 'acente-dark-toggle') {
+                    if (d.enabled) apply(); else {
+                        remove();
+                        // attempt to clean same-origin iframes
+                        try {
+                            var ifr = document.querySelectorAll('iframe');
+                            for (var k=0;k<ifr.length;k++){
+                                try{ removeDarkReaderStylesInDoc(ifr[k].contentDocument || (ifr[k].contentWindow && ifr[k].contentWindow.document)); }catch(e){}
+                            }
+                        } catch(e){}
+                    }
+                }
+            } catch(e){}
+        });
+
+        // Track user interaction to reset tramer idle session timer
+        const reportInteraction = () => {
+            try {
+                const { ipcRenderer } = require('electron');
+                ipcRenderer.sendToHost('tramer-interaction');
+            } catch(e){}
+        };
+        window.addEventListener('mousedown', reportInteraction, true);
+        window.addEventListener('keydown', reportInteraction, true);
+        window.addEventListener('scroll', reportInteraction, true);
+
+    } catch(e) { console.error('webview-preload error', e); }
+})();

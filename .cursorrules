@@ -1,0 +1,30 @@
+# Acente Plus — Proje Kuralları
+
+## 1. Mimari
+- Ana pencere `nodeIntegration: true` ile çalışır.
+- IPC Bridge: `preload.js` üzerinden `contextBridge` ile bağlantı kurulur.
+- Menü kapalıdır (`setMenu(null)`).
+
+## 2. Güncelleme Mekanizması
+- `electron-updater` ile GitHub Releases üzerinden otomatik güncelleme yapılır.
+- Sadece paketlenmiş sürümde (`app.isPackaged === true`) çalışır.
+- Güncelleme zorunlu tutulur; kullanıcı "Daha Sonra" derse `app-lockout` eventi tetiklenir.
+
+## 3. Geliştirme Kısıtlamaları
+- Ana mantık `main.js` içindedir.
+- UI `index.html` içindedir.
+- Kısayollar: `F12` → Main Window DevTools.
+
+## 4. Ayar Sihirbazı (Setup Wizard) Senkronizasyonu
+- Ayarlar sayfasına (`userSettingsForm` veya `tramer-settings-view` alanlarına) eklenen her yeni konfigürasyon parametresi, Hızlı Ayar Sihirbazı (`setup-wizard-modal`) adımlarına da eklenmeli ve iki taraflı eşitleme (mirroring) sağlanmalıdır.
+
+## 5. Yenilikler (Changelog) ve Sürüm Yayınlama (Publish) Kuralları
+- Herhangi bir kullanıcıyı ilgilendiren özellik geliştirildikten/düzenlendikten sonra, bu yeniliklerin açıklamaları **hemen** [yenilikler.txt](file:///c:/Users/Cihangir/source/repos/acente-plus/yenilikler.txt) dosyasına eklenmelidir. Dosyayı düzenlemeden önce mevcut içeriği okuyun ve yeni maddeleri altına ekleyin.
+- **KRİTİK KURAL**: Kullanıcı mesajında açıkça `"publish repo"` yazarak talimat vermediği sürece **ASLA** sürüm yayınlamayın, `release.js` çalıştırmayın veya `npm run publish` yapmayın. Kullanıcı söyleyene kadar sadece kod değişikliklerini yazıp local commit yapın.
+- Projeyi yayına alırken (kullanıcı açıkça `"publish repo"` talimatı verdiğinde):
+  1. `yenilikler.txt` dosyasındaki kullanıcı açıklamalarını oku.
+  2. Sürümü bir üst sürüme yükselt (örneğin `1.2.4` -> `1.2.5` yama sürümü olarak).
+  3. `dist/` klasöründe sadece son 3 sürümün kurulum dosyalarını (`AcentePlus-Setup-*.exe` ve `.blockmap`) tut, diğer eski sürümleri temizle.
+  4. Sürüm yükseltme commit'ini yaptıktan sonra, git tag'ini (`v1.X.Y`) gizlilik amacıyla her zaman **Initial commit** (`fb4f28d0f85d53dc9ec7ec24dc68bb40df80b94d`) üzerinden oluşturup uzak sunucuya (`origin`) gönder.
+  5. GitHub Release açıklamasına `yenilikler.txt` içeriğini ekle (electron-builder bu açıklamayı `release-notes.md` dosyası üzerinden otomatik okuyacaktır).
+  6. Yayınlama tamamlandığında `yenilikler.txt` dosyasını yeni geliştirilecek özellikler için temizle ve bu temiz durumu git commit ile kaydet.

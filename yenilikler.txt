@@ -1,0 +1,3 @@
+# Yenilikler (Bu dosyaya sadece kullanıcıyı ilgilendiren özellikleri yazın)
+
+* Gelişmiş Proxy Port Tarayıcı aracı eklendi (Ayarlar -> Tramer Ayarları altından erişilebilir)

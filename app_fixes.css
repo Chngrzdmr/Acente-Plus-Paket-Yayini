@@ -1,0 +1,10 @@
+/* app_fixes.css — Acente Plus genel düzeltmeler */
+
+/* Modal z-index */
+.modal {
+    z-index: 1055 !important;
+}
+
+.modal-backdrop {
+    z-index: 1054 !important;
+}

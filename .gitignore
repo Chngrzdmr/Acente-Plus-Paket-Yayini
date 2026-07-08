@@ -1,0 +1,15 @@
+node_modules/
+*.db
+extension-settings.json
+extensions/*/
+!extensions/README.md
+gsheets-settings.json
+tramer-settings.json
+user-settings.json
+dist/
+*.bak
+acente-plus-*.json
+scratch/
+.agents/
+potus_results_autosave.json
+platform-queries.json

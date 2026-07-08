@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Acente Plus — Giriş</title>
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.75);
+            --primary-color: #4f46e5;
+            --primary-hover: #4338ca;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-color: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at top right, #1e1b4b, #0f172a);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            overflow: hidden;
+            -webkit-app-region: drag;
+            color: var(--text-color);
+        }
+
+        /* Glassmorphic Container Card */
+        .login-card {
+            width: 100%;
+            max-width: 390px;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+            padding: 2.2rem 2rem;
+            -webkit-app-region: no-drag;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            z-index: 10;
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 1.8rem;
+        }
+
+        .login-header .icon-box {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #6366f1, #4f46e5);
+            border-radius: 16px;
+            box-shadow: 0 8px 16px rgba(79, 70, 229, 0.3);
+            margin-bottom: 12px;
+            color: white;
+            font-size: 1.8rem;
+        }
+
+        .login-header h3 {
+            font-weight: 700;
+            font-size: 1.5rem;
+            letter-spacing: -0.025em;
+            margin-bottom: 4px;
+            background: linear-gradient(to right, #ffffff, #cbd5e1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .login-header p {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin-bottom: 0;
+        }
+
+        /* Modern Custom Tabs */
+        .custom-tabs {
+            display: flex;
+            background: rgba(15, 23, 42, 0.4);
+            border-radius: 12px;
+            padding: 4px;
+            margin-bottom: 1.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 0.85rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .tab-btn.active {
+            background: var(--primary-color);
+            color: white;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
+        }
+
+        /* Inputs and Forms */
+        .input-group-custom {
+            position: relative;
+            margin-bottom: 1.2rem;
+        }
+
+        .input-group-custom i {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            font-size: 1rem;
+            pointer-events: none;
+            transition: color 0.2s;
+        }
+
+        .form-control-custom {
+            width: 100%;
+            padding: 11px 14px 11px 40px;
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            color: white;
+            font-size: 0.9rem;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .form-control-custom::placeholder {
+            color: #64748b;
+        }
+
+        .form-control-custom:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+            background: rgba(15, 23, 42, 0.7);
+        }
+
+        .form-control-custom:focus + i {
+            color: #818cf8;
+        }
+
+        /* Submit Button */
+        .btn-custom {
+            width: 100%;
+            padding: 12px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            background: linear-gradient(135deg, #6366f1, #4f46e5);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+            cursor: pointer;
+            transition: all 0.25s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-custom:hover {
+            background: linear-gradient(135deg, #4f46e5, #4338ca);
+            box-shadow: 0 6px 16px rgba(79, 70, 229, 0.4);
+            transform: translateY(-1px);
+        }
+
+        .btn-custom:active {
+            transform: translateY(1px);
+        }
+
+        .btn-custom:disabled {
+            background: #334155;
+            color: #64748b;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Frameless Window Control buttons */
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            color: var(--text-muted);
+            cursor: pointer;
+            -webkit-app-region: no-drag;
+            transition: color 0.2s;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            z-index: 100;
+        }
+
+        .close-btn:hover {
+            color: #ef4444;
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.2);
+        }
+
+        /* Custom Alert styling */
+        .alert-custom {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.25);
+            color: #fca5a5;
+            border-radius: 12px;
+            padding: 10px;
+            font-size: 0.8rem;
+            margin-bottom: 1rem;
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .alert-custom.success {
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            color: #a7f3d0;
+        }
+
+        /* Fullscreen Lock Overlay for Expired Trial */
+        .lock-overlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at center, #1e1b4b, #0f172a);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2.5rem;
+            z-index: 9999;
+            animation: fadeIn 0.4s ease-out;
+            -webkit-app-region: drag;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(1.05); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .lock-card {
+            width: 100%;
+            max-width: 440px;
+            background: rgba(30, 41, 59, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            border-radius: 24px;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.7);
+            padding: 2.5rem 2.2rem;
+            text-align: center;
+            -webkit-app-region: no-drag;
+        }
+
+        .lock-icon-box {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 80px;
+            height: 80px;
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            border-radius: 50%;
+            color: #ef4444;
+            font-size: 2.2rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 0 30px rgba(239, 68, 68, 0.2);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 30px rgba(239, 68, 68, 0.2); }
+            50% { transform: scale(1.05); box-shadow: 0 0 45px rgba(239, 68, 68, 0.4); }
+            100% { transform: scale(1); box-shadow: 0 0 30px rgba(239, 68, 68, 0.2); }
+        }
+
+        .lock-title {
+            font-weight: 800;
+            font-size: 1.6rem;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #fca5a5, #f8fafc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .lock-desc {
+            color: var(--text-muted);
+            font-size: 0.92rem;
+            line-height: 1.6;
+            margin-bottom: 1.8rem;
+        }
+
+        .contact-info-list {
+            background: rgba(15, 23, 42, 0.4);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.2rem;
+            margin-bottom: 2rem;
+            text-align: left;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .contact-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .contact-item i {
+            color: #818cf8;
+            font-size: 1.1rem;
+            width: 20px;
+            text-align: center;
+        }
+
+        .contact-item span {
+            font-size: 0.88rem;
+            color: var(--text-color);
+        }
+
+        .contact-item a {
+            color: #6366f1;
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.2s;
+        }
+
+        .contact-item a:hover {
+            color: #818cf8;
+            text-decoration: underline;
+        }
+
+        /* Extra Micro-animation styling */
+        .spinner-border-sm {
+            width: 1rem;
+            height: 1rem;
+            border-width: 0.15em;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Drag Window Control Button -->
+    <div class="close-btn" id="btnClose" title="Uygulamayı Kapat"><i class="fas fa-times"></i></div>
+
+    <!-- Login Container Card -->
+    <div class="login-card" id="loginCard">
+        <div class="login-header">
+            <div class="icon-box">
+                <i class="fa-solid fa-building"></i>
+            </div>
+            <h3>Acente Plus</h3>
+            <p id="headerSubtitle">Profesyonel Yönetim ve Entegrasyon</p>
+        </div>
+
+        <!-- Custom switch tabs for Giriş Yap / Kayıt Ol -->
+        <div class="custom-tabs">
+            <button type="button" class="tab-btn active" id="tabLogin" onclick="switchTab('login')">Giriş Yap</button>
+            <button type="button" class="tab-btn" id="tabRegister" onclick="switchTab('register')">Kayıt Ol</button>
+        </div>
+
+        <!-- System Message Box -->
+        <div class="alert-custom" id="alertBox">
+            <i class="fas fa-circle-exclamation"></i>
+            <span id="alertText">Hata mesajı alanı</span>
+        </div>
+
+        <!-- 1. LOGIN FORM -->
+        <form id="loginForm">
+            <div class="input-group-custom">
+                <input type="email" class="form-control-custom" id="loginEmail" placeholder="E-posta Adresi" required>
+                <i class="fa-solid fa-envelope"></i>
+            </div>
+            <div class="input-group-custom">
+                <input type="password" class="form-control-custom" id="loginPassword" placeholder="Şifre" required>
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <button type="submit" class="btn-custom" id="btnLoginSubmit">
+                <span>GİRİŞ YAP</span>
+                <i class="fa-solid fa-arrow-right-to-bracket"></i>
+            </button>
+        </form>
+
+        <!-- 2. REGISTRATION FORM (Hidden by default) -->
+        <form id="registerForm" style="display: none;">
+            <div class="input-group-custom">
+                <input type="email" class="form-control-custom" id="registerEmail" placeholder="E-posta Adresi" required>
+                <i class="fa-solid fa-envelope"></i>
+            </div>
+            <div class="input-group-custom">
+                <input type="password" class="form-control-custom" id="registerPassword" placeholder="Şifre" required>
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <div class="input-group-custom">
+                <input type="password" class="form-control-custom" id="registerPasswordConfirm" placeholder="Şifre Tekrar" required>
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <button type="submit" class="btn-custom" id="btnRegisterSubmit">
+                <span>KAYIT OL VE BAŞLA</span>
+                <i class="fa-solid fa-user-plus"></i>
+            </button>
+        </form>
+    </div>
+
+    <!-- Fullscreen Lock screen for Expired Trial -->
+    <div class="lock-overlay" id="trialExpiredOverlay">
+        <div class="lock-card">
+            <div class="lock-icon-box">
+                <i class="fa-solid fa-hourglass-end"></i>
+            </div>
+            <h4 class="lock-title">Deneme Süreniz Doldu</h4>
+            <p class="lock-desc">
+                Acente Plus deneme lisansınız (7 gün) sona ermiştir. Programı kullanmaya devam edebilmek için lütfen bizimle iletişime geçiniz.
+            </p>
+            <div class="contact-info-list">
+                <div class="contact-item">
+                    <i class="fa-solid fa-phone"></i>
+                    <span>İletişim Tel: <a href="tel:05057216409" style="color: #6ea8fe; font-weight: bold;">0505 721 64 09</a></span>
+                </div>
+                <div class="contact-item">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <span>Lisans Durumu: <b>Süresi Dolmuş (Deneme)</b></span>
+                </div>
+            </div>
+            <button type="button" class="btn-custom" onclick="quitApp()" style="background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);">
+                <span>PROGRAMDAN ÇIK</span>
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Renderer JavaScript logic -->
+    <script>
+        const { ipcRenderer } = require('electron');
+
+        let currentActiveTab = 'login';
+
+        // Close App IPC sender
+        document.getElementById('btnClose').addEventListener('click', () => {
+            quitApp();
+        });
+
+        function quitApp() {
+            ipcRenderer.send('app-quit');
+        }
+
+        // Switch between login & register tabs
+        function switchTab(tab) {
+            currentActiveTab = tab;
+            const tabLogin = document.getElementById('tabLogin');
+            const tabRegister = document.getElementById('tabRegister');
+            const loginForm = document.getElementById('loginForm');
+            const registerForm = document.getElementById('registerForm');
+            const subtitle = document.getElementById('headerSubtitle');
+            
+            clearAlert();
+
+            if (tab === 'login') {
+                tabLogin.classList.add('active');
+                tabRegister.classList.remove('active');
+                loginForm.style.display = 'block';
+                registerForm.style.display = 'none';
+                subtitle.innerText = 'Profesyonel Yönetim ve Entegrasyon';
+            } else {
+                tabRegister.classList.add('active');
+                tabLogin.classList.remove('active');
+                loginForm.style.display = 'none';
+                registerForm.style.display = 'block';
+                subtitle.innerText = 'Yeni Acente Hesabı Oluşturun';
+            }
+        }
+
+        // Helper: Show custom notification alert
+        function showAlert(msg, isSuccess = false) {
+            const box = document.getElementById('alertBox');
+            const text = document.getElementById('alertText');
+            
+            text.innerText = msg;
+            box.style.display = 'flex';
+            
+            if (isSuccess) {
+                box.classList.add('success');
+                box.querySelector('i').className = 'fas fa-circle-check';
+            } else {
+                box.classList.remove('success');
+                box.querySelector('i').className = 'fas fa-circle-exclamation';
+            }
+        }
+
+        function clearAlert() {
+            const box = document.getElementById('alertBox');
+            box.style.display = 'none';
+        }
+
+        // Prefill last login credentials on startup
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const creds = await ipcRenderer.invoke('get-last-login');
+                if (creds && creds.lastEmail) {
+                    document.getElementById('loginEmail').value = creds.lastEmail;
+                    document.getElementById('loginPassword').value = creds.lastPassword;
+                }
+            } catch (err) {
+                console.error('get-last-login failed:', err);
+            }
+        });
+
+        // 1. Submit Login Handler
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const btn = document.getElementById('btnLoginSubmit');
+            const btnText = btn.querySelector('span');
+            const btnIcon = btn.querySelector('i');
+
+            if (!email || !password) return;
+
+            // Loading state
+            btn.disabled = true;
+            btnText.innerText = 'Doğrulanıyor...';
+            btnIcon.className = 'spinner-border spinner-border-sm';
+            clearAlert();
+
+            try {
+                const result = await ipcRenderer.invoke('login-attempt', { username: email, password });
+                
+                if (result.success) {
+                    showAlert('Giriş başarılı! Yönlendiriliyorsunuz...', true);
+                    setTimeout(() => {
+                        ipcRenderer.send('login-success');
+                    }, 800);
+                } else {
+                    btn.disabled = false;
+                    btnText.innerText = 'GİRİŞ YAP';
+                    btnIcon.className = 'fa-solid fa-arrow-right-to-bracket';
+
+                    if (result.error === 'trial-expired') {
+                        // Show fullscreen blocking overlay
+                        document.getElementById('loginCard').style.display = 'none';
+                        document.getElementById('btnClose').style.display = 'none';
+                        document.getElementById('trialExpiredOverlay').style.display = 'flex';
+                    } else {
+                        showAlert(result.error || 'Giriş yapılamadı. Lütfen bilgilerinizi kontrol edin.');
+                    }
+                }
+            } catch (err) {
+                btn.disabled = false;
+                btnText.innerText = 'GİRİŞ YAP';
+                btnIcon.className = 'fa-solid fa-arrow-right-to-bracket';
+                showAlert('Veritabanı bağlantı hatası oluştu. Lütfen internetinizi kontrol edin.');
+            }
+        });
+
+        // 2. Submit Register Handler
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('registerEmail').value.trim();
+            const password = document.getElementById('registerPassword').value;
+            const passwordConfirm = document.getElementById('registerPasswordConfirm').value;
+            const btn = document.getElementById('btnRegisterSubmit');
+            const btnText = btn.querySelector('span');
+            const btnIcon = btn.querySelector('i');
+
+            if (!email || !password || !passwordConfirm) return;
+
+            // Validate Passwords Match
+            if (password !== passwordConfirm) {
+                showAlert('Girdiğiniz şifreler eşleşmiyor.');
+                return;
+            }
+
+            if (password.length < 4) {
+                showAlert('Şifreniz en az 4 karakterden oluşmalıdır.');
+                return;
+            }
+
+            // Loading state
+            btn.disabled = true;
+            btnText.innerText = 'Kayıt Yapılıyor...';
+            btnIcon.className = 'spinner-border spinner-border-sm';
+            clearAlert();
+
+            try {
+                const result = await ipcRenderer.invoke('register-attempt', { username: email, password });
+                
+                if (result.success) {
+                    showAlert('Kayıt başarılı! Giriş yapılıyor...', true);
+                    setTimeout(() => {
+                        ipcRenderer.send('login-success');
+                    }, 800);
+                } else {
+                    btn.disabled = false;
+                    btnText.innerText = 'KAYIT OL VE BAŞLA';
+                    btnIcon.className = 'fa-solid fa-user-plus';
+                    showAlert(result.error || 'Kayıt işlemi başarısız.');
+                }
+            } catch (err) {
+                btn.disabled = false;
+                btnText.innerText = 'KAYIT OL VE BAŞLA';
+                btnIcon.className = 'fa-solid fa-user-plus';
+                showAlert('Sunucu bağlantı hatası. Lütfen daha sonra tekrar deneyin.');
+            }
+        });
+    </script>
+</body>
+
+</html>
