@@ -547,6 +547,68 @@ function getCpuId() {
     return 'UNKNOWN-CPU-ID';
 }
 
+function getHardwareId() {
+    const cpuId = getCpuId();
+    
+    let boardSerial = '';
+    try {
+        const stdout = execSync('wmic baseboard get serialnumber', { encoding: 'utf8', timeout: 3000 });
+        const lines = stdout.split('\n').map(line => line.trim()).filter(line => line && line !== 'SerialNumber');
+        if (lines.length > 0) {
+            boardSerial = lines[0];
+        }
+    } catch (e) {
+        log.warn('Motherboard serial fetch failed via wmic, trying powershell...');
+    }
+    if (!boardSerial || boardSerial.toLowerCase().includes('default') || boardSerial.toLowerCase().includes('none') || boardSerial.toLowerCase().includes('o.e.m') || boardSerial.toLowerCase().includes('fill') || boardSerial === '0') {
+        try {
+            const stdout = execSync('powershell -Command "(Get-CimInstance -ClassName Win32_BaseBoard).SerialNumber"', { encoding: 'utf8', timeout: 3000 });
+            boardSerial = stdout.trim();
+        } catch (e) {
+            log.error('Motherboard serial fetch failed via powershell:', e);
+        }
+    }
+    
+    boardSerial = boardSerial.trim();
+    if (!boardSerial || 
+        boardSerial.toLowerCase().includes('default') || 
+        boardSerial.toLowerCase().includes('none') || 
+        boardSerial.toLowerCase().includes('o.e.m') || 
+        boardSerial.toLowerCase().includes('fill') ||
+        boardSerial === '0') {
+        boardSerial = 'NO-BOARD-SERIAL';
+    }
+
+    let systemUuid = '';
+    try {
+        const stdout = execSync('wmic csproduct get uuid', { encoding: 'utf8', timeout: 3000 });
+        const lines = stdout.split('\n').map(line => line.trim()).filter(line => line && line !== 'UUID');
+        if (lines.length > 0) {
+            systemUuid = lines[0];
+        }
+    } catch (e) {
+        log.warn('System UUID fetch failed via wmic, trying powershell...');
+    }
+    if (!systemUuid || systemUuid.toLowerCase().includes('fff') || systemUuid.toLowerCase().includes('000') || systemUuid.toLowerCase().includes('default')) {
+        try {
+            const stdout = execSync('powershell -Command "(Get-CimInstance -ClassName Win32_ComputerSystemProduct).UUID"', { encoding: 'utf8', timeout: 3000 });
+            systemUuid = stdout.trim();
+        } catch (e) {
+            log.error('System UUID fetch failed via powershell:', e);
+        }
+    }
+
+    systemUuid = systemUuid.trim();
+    if (!systemUuid || 
+        systemUuid.toLowerCase().includes('ffff') || 
+        systemUuid.toLowerCase().includes('0000') || 
+        systemUuid.toLowerCase().includes('default')) {
+        systemUuid = 'NO-SYSTEM-UUID';
+    }
+
+    return `CPU_${cpuId}_MB_${boardSerial}_UUID_${systemUuid}`;
+}
+
 function resetSettingsToDefault() {
     const defaultUser = {
         nameSurname: '',
@@ -630,12 +692,17 @@ ipcMain.handle('login-attempt', async (event, { username, password }) => {
             return { success: false, error: 'Şifre hatalı.' };
         }
 
-        // Validate Processor ID
+        // Validate Processor / Hardware ID
         const currentCpuId = getCpuId();
+        const currentHardwareId = getHardwareId();
         if (!user.processor_id) {
-            await pool.query('UPDATE users SET processor_id = ? WHERE id = ?', [currentCpuId, user.id]);
-            user.processor_id = currentCpuId;
-        } else if (user.processor_id !== currentCpuId) {
+            await pool.query('UPDATE users SET processor_id = ? WHERE id = ?', [currentHardwareId, user.id]);
+            user.processor_id = currentHardwareId;
+        } else if (user.processor_id === currentCpuId) {
+            // Old format match! Perform one-time migration to the new Hardware ID format
+            await pool.query('UPDATE users SET processor_id = ? WHERE id = ?', [currentHardwareId, user.id]);
+            user.processor_id = currentHardwareId;
+        } else if (user.processor_id !== currentHardwareId) {
             return { success: false, error: 'Bu hesap başka bir bilgisayarda lisanslanmış. Lütfen yöneticinizle iletişime geçin.' };
         }
 
@@ -709,17 +776,27 @@ ipcMain.handle('register-attempt', async (event, { username, password }) => {
         }
 
         const currentCpuId = getCpuId();
-        if (currentCpuId && currentCpuId !== 'UNKNOWN-CPU-ID') {
+        const currentHardwareId = getHardwareId();
+        
+        let hasCollision = false;
+        const [hardwareExisting] = await pool.query('SELECT id FROM users WHERE processor_id = ?', [currentHardwareId]);
+        if (hardwareExisting.length > 0) {
+            hasCollision = true;
+        } else if (currentCpuId && currentCpuId !== 'UNKNOWN-CPU-ID') {
             const [cpuExisting] = await pool.query('SELECT id FROM users WHERE processor_id = ?', [currentCpuId]);
             if (cpuExisting.length > 0) {
-                return { success: false, error: 'Bu bilgisayar üzerinden daha önce kayıt yapılmış. Lütfen eski hesabınızla giriş yapın veya lisans almak için bizimle iletişime geçin.' };
+                hasCollision = true;
             }
+        }
+
+        if (hasCollision) {
+            return { success: false, error: `Bu bilgisayar üzerinden daha önce kayıt yapılmış (Donanım ID: ${currentHardwareId}). Lütfen eski hesabınızla giriş yapın veya lisans almak için bizimle iletişime geçin.` };
         }
 
         const appVersion = app.getVersion();
         const [insertResult] = await pool.query(
             'INSERT INTO users (username, password, processor_id, package_type, status, is_online, online_at, app_version) VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, ?)',
-            [username, password, currentCpuId, 'Deneme Paketi', 1, appVersion]
+            [username, password, currentHardwareId, 'Deneme Paketi', 1, appVersion]
         );
 
         resetSettingsToDefault();
@@ -802,7 +879,7 @@ ipcMain.on('update-online-status', async () => {
 });
 
 ipcMain.handle('get-cpu-id', () => {
-    return getCpuId();
+    return getHardwareId();
 });
 
 ipcMain.on('login-success', (event) => {
