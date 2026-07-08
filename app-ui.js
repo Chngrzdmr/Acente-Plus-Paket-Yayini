@@ -3621,6 +3621,11 @@ async function loadUserSettings(isStartup = true) {
       if (potusMaxYenilemeEl) {
         potusMaxYenilemeEl.value = settings.potusMaxYenileme !== undefined ? settings.potusMaxYenileme : 5;
       }
+
+      const potusAutoSaveEl = document.getElementById("user-potus-auto-save-results");
+      if (potusAutoSaveEl) {
+        potusAutoSaveEl.checked = settings.potusAutoSaveResults === true; // default false
+      }
     } catch (err) {
       console.error("loadUserSettings inputs error:", err);
     }
@@ -3737,7 +3742,8 @@ async function saveUserSettingsUI() {
       potusFollowRequests: document.getElementById("user-potus-follow-requests") ? document.getElementById("user-potus-follow-requests").checked : (existing.potusFollowRequests === true),
       potusAutoOpen: document.getElementById("user-potus-auto-open") ? document.getElementById("user-potus-auto-open").checked : (existing.potusAutoOpen !== false),
       potusMaxZeyil: document.getElementById("user-potus-max-zeyil") ? Math.max(0, Math.min(25, Number(document.getElementById("user-potus-max-zeyil").value || 5))) : (existing.potusMaxZeyil !== undefined ? existing.potusMaxZeyil : 5),
-      potusMaxYenileme: document.getElementById("user-potus-max-yenileme") ? Math.max(0, Math.min(25, Number(document.getElementById("user-potus-max-yenileme").value || 5))) : (existing.potusMaxYenileme !== undefined ? existing.potusMaxYenileme : 5)
+      potusMaxYenileme: document.getElementById("user-potus-max-yenileme") ? Math.max(0, Math.min(25, Number(document.getElementById("user-potus-max-yenileme").value || 5))) : (existing.potusMaxYenileme !== undefined ? existing.potusMaxYenileme : 5),
+      potusAutoSaveResults: document.getElementById("user-potus-auto-save-results") ? document.getElementById("user-potus-auto-save-results").checked : (existing.potusAutoSaveResults === true)
     };
     const result = await ipcRenderer.invoke("save-user-settings", settings);
     if (result && result.success) {
@@ -3824,7 +3830,22 @@ function applyAnkGroupPotusFilters() {
   });
 }
 
+// ── Poliçe Bağlama Durdurma (Tüm Acenteler) ──────────────────────────────────
+let _potusBindingAborted = false;
+let _adaPbsBindingAborted = false;
+
+function stopPoliceBinding(agency) {
+  if (agency === 'potus') {
+    _potusBindingAborted = true;
+    showNotification('Potus poliçe bağlama durduruldu.', 'warning');
+  } else if (agency === 'ada-pbs') {
+    _adaPbsBindingAborted = true;
+    showNotification('ADA PBS poliçe bağlama durduruldu.', 'warning');
+  }
+}
+
 async function startAnkGroupPotusBinding() {
+  _potusBindingAborted = false;
   const settings = await ipcRenderer.invoke("get-user-settings").catch(() => ({}));
   const raw = document.getElementById("ank-group-potus-policeler").value || "";
   const lines = raw
@@ -3851,6 +3872,10 @@ async function startAnkGroupPotusBinding() {
   const resultBody = document.getElementById("ank-group-potus-result-body");
   // resultBody.innerHTML = ""; // DO NOT clear the previous results, append instead
   document.getElementById("ank-group-potus-result-section").style.display = "block";
+
+  // Durdur butonunu göster
+  const stopBtn = document.getElementById("btn-potus-stop-binding");
+  if (stopBtn) stopBtn.style.display = "inline-block";
 
   // Inline progress bar
   const progressBar = document.getElementById("ank-group-potus-progress-bar");
@@ -3897,6 +3922,10 @@ async function startAnkGroupPotusBinding() {
   };
 
   for (let i = 0; i < lines.length; i++) {
+    if (_potusBindingAborted) {
+      showNotification(`Bağlama ${i} / ${lines.length} poliçede durduruldu.`, 'warning');
+      break;
+    }
     const rawPolicy = lines[i];
     
     // Parse line into PoliceNo, ZeylNo, YenilemeNo
@@ -4146,7 +4175,22 @@ async function startAnkGroupPotusBinding() {
     document.getElementById("ank-group-potus-policeler").value = updatedLines.join("\n");
   }
 
-  alert(`İşlem tamamlandı. ${basariliList.length} poliçe başarıyla bağlandı/zaten ekli.`);
+  showNotification(`İşlem tamamlandı. ${basariliList.length} poliçe başarıyla bağlandı/zaten ekli.`, 'success');
+
+  // Durdur butonunu gizle
+  const stopBtnEnd = document.getElementById("btn-potus-stop-binding");
+  if (stopBtnEnd) stopBtnEnd.style.display = "none";
+
+  // Otomatik Kaydet ayarı kontrolü
+  if (settings.potusAutoSaveResults === true) {
+    try {
+      if (typeof exportPotusReconciliationResults === 'function') {
+        exportPotusReconciliationResults();
+      }
+    } catch (e) {
+      console.error('Otomatik kaydetme hatası:', e);
+    }
+  }
 }
 
 function formatAdaPbsAmount(value) {
@@ -4191,6 +4235,7 @@ function applyAdaPbsFilters() {
 }
 
 async function startAdaPbsBinding() {
+  _adaPbsBindingAborted = false;
   const raw = document.getElementById("ada-pbs-policeler").value || "";
   const policies = raw
     .split(/\r?\n/)
@@ -4217,6 +4262,10 @@ async function startAdaPbsBinding() {
   // resultBody.innerHTML = ""; // DO NOT clear the previous results, append instead
   document.getElementById("ada-pbs-result-section").style.display = "block";
 
+  // Durdur butonunu göster
+  const adaStopBtn = document.getElementById("btn-ada-pbs-stop-binding");
+  if (adaStopBtn) adaStopBtn.style.display = "inline-block";
+
   // Inline progress bar göster (global overlay kullanmıyoruz)
   const progressBar = document.getElementById("ada-pbs-progress-bar");
   const progressFill = document.getElementById("ada-pbs-progress-fill");
@@ -4232,6 +4281,10 @@ async function startAdaPbsBinding() {
   const basariliList = [];
 
   for (let i = 0; i < policies.length; i++) {
+    if (_adaPbsBindingAborted) {
+      showNotification(`Bağlama ${i} / ${policies.length} poliçede durduruldu.`, 'warning');
+      break;
+    }
     const rawPolicy = policies[i];
     const cleanPoliceNo = rawPolicy.replace(/[^0-9]/g, "");
 
@@ -4444,7 +4497,11 @@ async function startAdaPbsBinding() {
     document.getElementById("ada-pbs-policeler").value = updatedLines.join("\n");
   }
 
-  alert(`İşlem tamamlandı. ${basariliList.length} poliçe başarıyla bağlandı/zaten ekli.`);
+  showNotification(`İşlem tamamlandı. ${basariliList.length} poliçe başarıyla bağlandı/zaten ekli.`, 'success');
+
+  // Durdur butonunu gizle
+  const adaStopBtnEnd = document.getElementById("btn-ada-pbs-stop-binding");
+  if (adaStopBtnEnd) adaStopBtnEnd.style.display = "none";
 }
 
 
@@ -6648,6 +6705,89 @@ function initAnkGroupPotusSplitter() {
     // Re-enable webview pointer events
     if (webview) webview.style.pointerEvents = 'auto';
   });
+}
+
+// ── Panel Göster/Gizle Fonksiyonları (Sağ Panel) ──────────────────────────────
+function toggleAdaPbsPanel() {
+  const right = document.getElementById('ada-pbs-panel-pane');
+  const splitter = document.getElementById('ada-pbs-splitter');
+  const left = document.getElementById('ada-pbs-webview-pane');
+  if (!right || !splitter || !left) return;
+
+  if (right.style.display !== 'none') {
+    right.dataset.savedWidth = right.getBoundingClientRect().width;
+    right.style.display = 'none';
+    splitter.style.display = 'none';
+    left.style.width = '100%';
+    left.style.flex = '1';
+    
+    const btn = document.getElementById('btn-ada-pbs-toggle-panel');
+    if (btn) {
+      btn.classList.remove('btn-outline-secondary');
+      btn.classList.add('btn-secondary');
+    }
+  } else {
+    right.style.display = 'flex';
+    splitter.style.display = 'block';
+    
+    const savedW = right.dataset.savedWidth ? parseFloat(right.dataset.savedWidth) : 360;
+    right.style.width = savedW + 'px';
+    
+    const container = document.getElementById('ada-pbs-split-container');
+    if (container) {
+      const total = container.getBoundingClientRect().width;
+      const leftW = Math.max(250, total - savedW - 6);
+      left.style.width = leftW + 'px';
+      left.style.flex = 'none';
+    }
+    
+    const btn = document.getElementById('btn-ada-pbs-toggle-panel');
+    if (btn) {
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn-outline-secondary');
+    }
+  }
+}
+
+function togglePotusPanel() {
+  const right = document.getElementById('ank-group-potus-panel-pane');
+  const splitter = document.getElementById('ank-group-potus-splitter');
+  const left = document.getElementById('ank-group-potus-webview-pane');
+  if (!right || !splitter || !left) return;
+
+  if (right.style.display !== 'none') {
+    right.dataset.savedWidth = right.getBoundingClientRect().width;
+    right.style.display = 'none';
+    splitter.style.display = 'none';
+    left.style.width = '100%';
+    left.style.flex = '1';
+    
+    const btn = document.getElementById('btn-potus-toggle-panel');
+    if (btn) {
+      btn.classList.remove('btn-outline-secondary');
+      btn.classList.add('btn-secondary');
+    }
+  } else {
+    right.style.display = 'flex';
+    splitter.style.display = 'block';
+    
+    const savedW = right.dataset.savedWidth ? parseFloat(right.dataset.savedWidth) : 360;
+    right.style.width = savedW + 'px';
+    
+    const container = document.getElementById('ank-group-potus-split-container');
+    if (container) {
+      const total = container.getBoundingClientRect().width;
+      const leftW = Math.max(250, total - savedW - 6);
+      left.style.width = leftW + 'px';
+      left.style.flex = 'none';
+    }
+    
+    const btn = document.getElementById('btn-potus-toggle-panel');
+    if (btn) {
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn-outline-secondary');
+    }
+  }
 }
 
 // ── İhale Araçları Hasar ve Detay Sorgulama ──────────────────────────────────────────

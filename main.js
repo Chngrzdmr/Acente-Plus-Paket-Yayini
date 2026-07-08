@@ -279,6 +279,7 @@ function readUserSettings() {
         potusReconciliationUsername: settings.potusReconciliationUsername || "",
         potusReconciliationPassword: settings.potusReconciliationPassword || "",
         potusFollowRequests: settings.potusFollowRequests === true,
+        potusAutoSaveResults: settings.potusAutoSaveResults === true,
         ...settings
     };
 }
@@ -688,8 +689,39 @@ ipcMain.handle('login-attempt', async (event, { username, password }) => {
         }
 
         // Verify password
-        if (user.password !== password) {
+        const decryptedDbPassword = tryDecryptValue(user.password);
+        if (decryptedDbPassword !== password) {
             return { success: false, error: 'Şifre hatalı.' };
+        }
+
+        // Check if any fields need to be migrated to encrypted format in the database
+        const checkFieldForDb = (val) => {
+            if (!val || val.trim() === '') return { isEncrypted: true, value: val };
+            try {
+                if (val.includes(':')) {
+                    decryptSettings(val);
+                    return { isEncrypted: true, value: val };
+                }
+            } catch (e) {}
+            return { isEncrypted: false, value: encryptSettings(val) };
+        };
+
+        const passRes = checkFieldForDb(user.password);
+        const pbsUserRes = checkFieldForDb(user.ada_pbs_username);
+        const pbsPassRes = checkFieldForDb(user.ada_pbs_password);
+        const potusUserRes = checkFieldForDb(user.potus_reconciliation_username);
+        const potusPassRes = checkFieldForDb(user.potus_reconciliation_password);
+
+        if (!passRes.isEncrypted || !pbsUserRes.isEncrypted || !pbsPassRes.isEncrypted || !potusUserRes.isEncrypted || !potusPassRes.isEncrypted) {
+            try {
+                await pool.query(
+                    'UPDATE users SET password = ?, ada_pbs_username = ?, ada_pbs_password = ?, potus_reconciliation_username = ?, potus_reconciliation_password = ? WHERE id = ?',
+                    [passRes.value, pbsUserRes.value, pbsPassRes.value, potusUserRes.value, potusPassRes.value, user.id]
+                );
+                log.info(`Successfully migrated credentials to encrypted format for user id: ${user.id}`);
+            } catch (dbMigrateErr) {
+                log.error(`Failed to migrate credentials to encrypted format for user id ${user.id}:`, dbMigrateErr);
+            }
         }
 
         // Validate Processor / Hardware ID
@@ -751,8 +783,8 @@ ipcMain.handle('login-attempt', async (event, { username, password }) => {
         userSettings.mainAgency = user.main_agency || "";
         userSettings.nameSurname = user.name_surname || "";
         userSettings.phone = user.phone || "";
-        userSettings.adaPbsUsername = user.ada_pbs_username || "";
-        userSettings.adaPbsPassword = user.ada_pbs_password || "";
+        userSettings.adaPbsUsername = tryDecryptValue(user.ada_pbs_username || "");
+        userSettings.adaPbsPassword = tryDecryptValue(user.ada_pbs_password || "");
         fs.writeFileSync(userSettingsPath, JSON.stringify(userSettings, null, 2));
 
         return { success: true, packageType: user.package_type };
@@ -794,9 +826,10 @@ ipcMain.handle('register-attempt', async (event, { username, password }) => {
         }
 
         const appVersion = app.getVersion();
+        const encryptedPassword = encryptSettings(password);
         const [insertResult] = await pool.query(
             'INSERT INTO users (username, password, processor_id, package_type, status, is_online, online_at, app_version) VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, ?)',
-            [username, password, currentHardwareId, 'Deneme Paketi', 1, appVersion]
+            [username, encryptedPassword, currentHardwareId, 'Deneme Paketi', 1, appVersion]
         );
 
         resetSettingsToDefault();
@@ -1907,19 +1940,49 @@ ipcMain.handle('get-user-settings', async () => {
     if (settings.lastEmail) {
         try {
             const pool = getDbPool();
-            const [rows] = await pool.query('SELECT package_type, registration_date, name_surname, phone, ada_pbs_username, ada_pbs_password, main_agency, potus_reconciliation_username, potus_reconciliation_password, potus_follow_requests FROM users WHERE username = ?', [settings.lastEmail]);
+            const [rows] = await pool.query('SELECT id, package_type, registration_date, name_surname, phone, ada_pbs_username, ada_pbs_password, main_agency, potus_reconciliation_username, potus_reconciliation_password, potus_follow_requests FROM users WHERE username = ?', [settings.lastEmail]);
             if (rows.length > 0) {
-                settings.packageType = rows[0].package_type || "Deneme Paketi";
-                settings.registrationDate = rows[0].registration_date || null;
-                settings.nameSurname = rows[0].name_surname || "";
-                settings.phone = rows[0].phone || "";
-                settings.adaPbsUsername = rows[0].ada_pbs_username || "";
-                settings.adaPbsPassword = rows[0].ada_pbs_password || "";
-                settings.mainAgency = rows[0].main_agency || "";
-                settings.potusReconciliationUsername = rows[0].potus_reconciliation_username || "";
-                settings.potusReconciliationPassword = rows[0].potus_reconciliation_password || "";
-                settings.potusFollowRequests = rows[0].potus_follow_requests === 1;
+                const user = rows[0];
+                settings.packageType = user.package_type || "Deneme Paketi";
+                settings.registrationDate = user.registration_date || null;
+                settings.nameSurname = user.name_surname || "";
+                settings.phone = user.phone || "";
+                settings.adaPbsUsername = tryDecryptValue(user.ada_pbs_username || "");
+                settings.adaPbsPassword = tryDecryptValue(user.ada_pbs_password || "");
+                settings.mainAgency = user.main_agency || "";
+                settings.potusReconciliationUsername = tryDecryptValue(user.potus_reconciliation_username || "");
+                settings.potusReconciliationPassword = tryDecryptValue(user.potus_reconciliation_password || "");
+                settings.potusFollowRequests = user.potus_follow_requests === 1;
                 
+                // Auto-migrate if any DB fields are plain text
+                const checkFieldForDb = (val) => {
+                    if (!val || val.trim() === '') return { isEncrypted: true, value: val };
+                    try {
+                        if (val.includes(':')) {
+                            decryptSettings(val);
+                            return { isEncrypted: true, value: val };
+                        }
+                    } catch (e) {}
+                    return { isEncrypted: false, value: encryptSettings(val) };
+                };
+
+                const pbsUserRes = checkFieldForDb(user.ada_pbs_username);
+                const pbsPassRes = checkFieldForDb(user.ada_pbs_password);
+                const potusUserRes = checkFieldForDb(user.potus_reconciliation_username);
+                const potusPassRes = checkFieldForDb(user.potus_reconciliation_password);
+
+                if (!pbsUserRes.isEncrypted || !pbsPassRes.isEncrypted || !potusUserRes.isEncrypted || !potusPassRes.isEncrypted) {
+                    try {
+                        await pool.query(
+                            'UPDATE users SET ada_pbs_username = ?, ada_pbs_password = ?, potus_reconciliation_username = ?, potus_reconciliation_password = ? WHERE id = ?',
+                            [pbsUserRes.value, pbsPassRes.value, potusUserRes.value, potusPassRes.value, user.id]
+                        );
+                        log.info(`Successfully migrated settings credentials to encrypted format on fetch for user id: ${user.id}`);
+                    } catch (dbMigrateErr) {
+                        log.error(`Failed to migrate settings credentials on fetch for user id ${user.id}:`, dbMigrateErr);
+                    }
+                }
+
                 // Write back to local cache file to keep it in sync with DB
                 try {
                     fs.writeFileSync(userSettingsPath, JSON.stringify(settings, null, 2));
@@ -1979,17 +2042,31 @@ ipcMain.handle('save-user-settings', async (event, settings) => {
                 const [rows] = await pool.query('SELECT name_surname, phone, ada_pbs_username, ada_pbs_password, potus_reconciliation_username, potus_reconciliation_password FROM users WHERE username = ?', [settings.lastEmail]);
                 if (rows.length > 0) {
                     const dbUser = rows[0];
+                    
+                    // Decrypt existing database values first
+                    const dbPbsUserDec = tryDecryptValue(dbUser.ada_pbs_username);
+                    const dbPbsPassDec = tryDecryptValue(dbUser.ada_pbs_password);
+                    const dbPotusUserDec = tryDecryptValue(dbUser.potus_reconciliation_username);
+                    const dbPotusPassDec = tryDecryptValue(dbUser.potus_reconciliation_password);
+
                     // If DB has a value, keep it. Otherwise, use what the client sent.
                     const finalName = (dbUser.name_surname && dbUser.name_surname.trim() !== '') ? dbUser.name_surname : (settings.nameSurname || null);
                     const finalPhone = (dbUser.phone && dbUser.phone.trim() !== '') ? dbUser.phone : (settings.phone || null);
                     
-                    const finalPbsUser = (dbUser.ada_pbs_username && dbUser.ada_pbs_username.trim() !== '') ? dbUser.ada_pbs_username : (adaPbsUsername || null);
-                    const finalPbsPass = (dbUser.ada_pbs_password && dbUser.ada_pbs_password.trim() !== '') ? dbUser.ada_pbs_password : (adaPbsPassword || null);
+                    const finalPbsUser = (dbPbsUserDec && dbPbsUserDec.trim() !== '') ? dbPbsUserDec : (adaPbsUsername || null);
+                    const finalPbsPass = (dbPbsPassDec && dbPbsPassDec.trim() !== '') ? dbPbsPassDec : (adaPbsPassword || null);
 
-                    const finalPotusUser = (dbUser.potus_reconciliation_username && dbUser.potus_reconciliation_username.trim() !== '') ? dbUser.potus_reconciliation_username : (potusReconciliationUsername || null);
-                    const finalPotusPass = (dbUser.potus_reconciliation_password && dbUser.potus_reconciliation_password.trim() !== '') ? dbUser.potus_reconciliation_password : (potusReconciliationPassword || null);
+                    const finalPotusUser = (dbPotusUserDec && dbPotusUserDec.trim() !== '') ? dbPotusUserDec : (potusReconciliationUsername || null);
+                    const finalPotusPass = (dbPotusPassDec && dbPotusPassDec.trim() !== '') ? dbPotusPassDec : (potusReconciliationPassword || null);
 
-                    await pool.query('UPDATE users SET name_surname = ?, phone = ?, ada_pbs_username = ?, ada_pbs_password = ?, potus_reconciliation_username = ?, potus_reconciliation_password = ?, potus_follow_requests = ?, main_agency = ? WHERE username = ?', [finalName, finalPhone, finalPbsUser, finalPbsPass, finalPotusUser, finalPotusPass, potusFollowRequests, settings.mainAgency || null, settings.lastEmail]);
+                    // Encrypt before saving to DB
+                    const encPbsUser = tryEncryptValue(finalPbsUser);
+                    const encPbsPass = tryEncryptValue(finalPbsPass);
+                    const encPotusUser = tryEncryptValue(finalPotusUser);
+                    const encPotusPass = tryEncryptValue(finalPotusPass);
+
+                    await pool.query('UPDATE users SET name_surname = ?, phone = ?, ada_pbs_username = ?, ada_pbs_password = ?, potus_reconciliation_username = ?, potus_reconciliation_password = ?, potus_follow_requests = ?, main_agency = ? WHERE username = ?', 
+                        [finalName, finalPhone, encPbsUser, encPbsPass, encPotusUser, encPotusPass, potusFollowRequests, settings.mainAgency || null, settings.lastEmail]);
                 }
             } catch (dbErr) {
                 log.error('Failed to update user details in MySQL DB:', dbErr);
@@ -2049,6 +2126,33 @@ function decryptSettings(encryptedText) {
     let decrypted = decipher.update(encrypted, 'hex', 'utf8');
     decrypted += decipher.final('utf8');
     return decrypted;
+}
+
+// Helper to try decrypting database values, falling back to original if cleartext
+function tryDecryptValue(val) {
+    if (!val) return '';
+    try {
+        if (!val.includes(':')) {
+            return val;
+        }
+        return decryptSettings(val);
+    } catch (e) {
+        return val;
+    }
+}
+
+// Helper to encrypt database values, avoiding double encryption
+function tryEncryptValue(val) {
+    if (!val || val.trim() === '') return null;
+    try {
+        if (val.includes(':')) {
+            decryptSettings(val);
+            return val; // already encrypted
+        }
+    } catch (e) {
+        // Not encrypted
+    }
+    return encryptSettings(val);
 }
 
 // Export All Settings IPC Handler
@@ -2198,13 +2302,20 @@ ipcMain.handle('import-all-settings', async () => {
                 const [rows] = await pool.query('SELECT name_surname, phone, ada_pbs_username, ada_pbs_password FROM users WHERE username = ?', [mergedUserSettings.lastEmail]);
                 if (rows.length > 0) {
                     const dbUser = rows[0];
+                    const dbPbsUserDec = tryDecryptValue(dbUser.ada_pbs_username);
+                    const dbPbsPassDec = tryDecryptValue(dbUser.ada_pbs_password);
+
                     const finalName = mergedUserSettings.nameSurname || dbUser.name_surname || '';
                     const finalPhone = mergedUserSettings.phone || dbUser.phone || '';
-                    const finalPbsUser = adaPbsUsername || dbUser.ada_pbs_username || '';
-                    const finalPbsPass = adaPbsPassword || dbUser.ada_pbs_password || '';
+                    const finalPbsUser = adaPbsUsername || dbPbsUserDec || '';
+                    const finalPbsPass = adaPbsPassword || dbPbsPassDec || '';
+
+                    // Encrypt values before writing to the database
+                    const encPbsUser = tryEncryptValue(finalPbsUser);
+                    const encPbsPass = tryEncryptValue(finalPbsPass);
 
                     await pool.query('UPDATE users SET name_surname = ?, phone = ?, ada_pbs_username = ?, ada_pbs_password = ?, main_agency = ? WHERE username = ?', 
-                        [finalName, finalPhone, finalPbsUser, finalPbsPass, mergedUserSettings.mainAgency || null, mergedUserSettings.lastEmail]);
+                        [finalName, finalPhone, encPbsUser, encPbsPass, mergedUserSettings.mainAgency || null, mergedUserSettings.lastEmail]);
                 }
             } catch (dbErr) {
                 log.error('Failed to sync imported user details to remote DB:', dbErr);

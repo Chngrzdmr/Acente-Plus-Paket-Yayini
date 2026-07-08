@@ -384,8 +384,8 @@
             <!-- ============================================
                  KULLANICI YÖNETİMİ (USER MANAGEMENT) VIEW
                  ============================================ -->
-            <div id="user-management-page" class="view-section" style="display: none; padding: 24px;">
-                <div class="row justify-content-center">
+            <div id="user-management-page" class="container-fluid view-section" style="display: none; padding: 24px;">
+                <div class="row">
                     <div class="col-12">
                         <div class="card shadow-sm border-0 mb-4" style="border-radius: 16px;">
                             <div
@@ -417,7 +417,7 @@
                                     </div>
                                 </div>
 
-                                <div class="table-responsive" style="max-height: 550px; overflow-y: auto;">
+                                <div class="table-responsive" style="max-height: calc(100vh - 280px); overflow-y: auto;">
                                     <table class="table table-hover align-middle mb-0" style="font-size: 0.9rem;">
                                         <thead class="table-light sticky-top">
                                             <tr>
@@ -1090,6 +1090,19 @@
                                         </div>
                                     </div>
 
+                                    <div class="form-check form-switch mt-3 mb-3">
+                                        <input class="form-check-input" type="checkbox" role="switch"
+                                            id="user-potus-auto-save-results"
+                                            style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                                        <label class="form-check-label fw-bold text-info small"
+                                            for="user-potus-auto-save-results">
+                                            <i class="fa-solid fa-floppy-disk me-1"></i>Poliçe Bağlama Bitişinde Sonuçları Otomatik Kaydet
+                                        </label>
+                                        <div class="text-muted" style="font-size: 0.75rem;">
+                                            Açıkken, bağlama bitince "Sonuçları Kaydet" otomatik çalışır.
+                                        </div>
+                                    </div>
+
                                     <div class="mt-4 border-top pt-3 text-end">
                                         <button type="button" class="btn btn-info text-white px-4 fw-bold"
                                             onclick="saveUserSettingsUI()"
@@ -1125,6 +1138,12 @@
                         title="ADA PBS Ayarları">
                         <i class="fa-solid fa-gear me-2"></i>PBS Ayarları
                     </button>
+                    <button class="btn btn-sm btn-outline-success ms-2 border-0" onclick="window.appAPI.send('launch-pdf-extractor')" title="PNÇ - Poliçe No Çıkarıcı" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                        <i class="fa-solid fa-file-pdf me-1"></i>PNÇ
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary ms-2 border-0" id="btn-ada-pbs-toggle-panel" onclick="toggleAdaPbsPanel()" title="Poliçe Panelini Aç/Kapat" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                        <i class="fa-solid fa-table-columns"></i>
+                    </button>
                 </div>
 
                 <div class="ada-pbs-split" id="ada-pbs-split-container">
@@ -1141,9 +1160,6 @@
                         <div class="ada-pbs-panel-header">
                             <i class="fa-solid fa-file-contract me-2 text-primary"></i>
                             <span class="fw-bold">Poliçe Numaraları</span>
-                            <button class="btn btn-sm btn-outline-success ms-2 border-0" onclick="window.appAPI.send('launch-pdf-extractor')" title="Poliçe PDF Okuyucu (Extractor)" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
-                                <i class="fa-solid fa-file-pdf"></i>
-                            </button>
                             <button class="btn btn-sm btn-outline-secondary ms-auto border-0" onclick="toggleAdaPbsResultSection()" title="Sonuç Panelini Göster/Gizle" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
                                 <i class="fa-solid fa-rectangle-list"></i>
                             </button>
@@ -1156,9 +1172,14 @@
                             placeholder="Poliçe numaralarını buraya yapıştırın&#10;Her satıra bir poliçe numarası..."
                             spellcheck="false"></textarea>
                         <div class="ada-pbs-panel-actions">
-                            <button class="btn btn-primary w-100 fw-bold" onclick="startAdaPbsBinding()">
-                                <i class="fa-solid fa-play me-2"></i>Poliçe Bağlamayı Başlat
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary fw-bold flex-grow-1" id="btn-ada-pbs-start-binding" onclick="startAdaPbsBinding()">
+                                    <i class="fa-solid fa-play me-2"></i>Poliçe Bağlamayı Başlat
+                                </button>
+                                <button class="btn btn-danger fw-bold" id="btn-ada-pbs-stop-binding" onclick="stopPoliceBinding('ada-pbs')" title="Bağlamayı Durdur" style="display:none;">
+                                    <i class="fa-solid fa-stop"></i>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1265,6 +1286,12 @@
                         onclick="switchView('potus-reconciliation-settings')" title="Potus Ayarları">
                         <i class="fa-solid fa-gear me-2"></i>Potus Ayarları
                     </button>
+                    <button class="btn btn-sm btn-outline-success ms-2 border-0" onclick="window.appAPI.send('launch-pdf-extractor')" title="PNÇ - Poliçe No Çıkarıcı" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                        <i class="fa-solid fa-file-pdf me-1"></i>PNÇ
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary ms-2 border-0" id="btn-potus-toggle-panel" onclick="togglePotusPanel()" title="Poliçe Panelini Aç/Kapat" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                        <i class="fa-solid fa-table-columns"></i>
+                    </button>
                 </div>
 
                 <div class="ada-pbs-split" id="ank-group-potus-split-container">
@@ -1283,9 +1310,6 @@
                         <div class="ada-pbs-panel-header">
                             <i class="fa-solid fa-file-contract me-2 text-primary"></i>
                             <span class="fw-bold">Poliçe Numaraları</span>
-                            <button class="btn btn-sm btn-outline-success ms-2 border-0" onclick="window.appAPI.send('launch-pdf-extractor')" title="Poliçe PDF Okuyucu (Extractor)" style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
-                                <i class="fa-solid fa-file-pdf"></i>
-                            </button>
                             <button class="btn btn-sm btn-outline-info ms-2 border-0" data-bs-toggle="modal"
                                 data-bs-target="#potusInfoModal" title="Kullanım Rehberi">
                                 <i class="fa-solid fa-circle-info"></i>
@@ -1302,9 +1326,14 @@
                             placeholder="Poliçe numaralarını buraya yapıştırın&#10;Her satıra bir poliçe numarası..."
                             spellcheck="false"></textarea>
                         <div class="ada-pbs-panel-actions">
-                            <button class="btn btn-primary w-100 fw-bold" onclick="startAnkGroupPotusBinding()">
-                                <i class="fa-solid fa-play me-2"></i>Poliçe Bağlamayı Başlat
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary fw-bold flex-grow-1" id="btn-potus-start-binding" onclick="startAnkGroupPotusBinding()">
+                                    <i class="fa-solid fa-play me-2"></i>Poliçe Bağlamayı Başlat
+                                </button>
+                                <button class="btn btn-danger fw-bold" id="btn-potus-stop-binding" onclick="stopPoliceBinding('potus')" title="Bağlamayı Durdur" style="display:none;">
+                                    <i class="fa-solid fa-stop"></i>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

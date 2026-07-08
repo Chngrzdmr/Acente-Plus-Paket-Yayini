@@ -1,6 +1,6 @@
 {
   "name": "acente-plus",
-  "version": "1.4.12",
+  "version": "1.4.14",
   "description": "Acente Plus — Profesyonel Yönetim Sistemi",
   "main": "main.js",
   "author": "Cihangir Ozdemir",
@@ -12,7 +12,11 @@
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win --x64",
-    "publish": "node release.js"
+    "publish": "node release.js",
+    "publish:setup": "node release.js",
+    "publish-setup": "node release.js",
+    "publish:source": "git push private-source master",
+    "publish-source": "git push private-source master"
   },
   "build": {
     "appId": "com.cihangir.acenteplus",
