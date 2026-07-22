@@ -269,9 +269,10 @@
                     <span><i class="fa-solid fa-file-pdf me-2 text-danger"></i>PDF Birleştirme</span>
                 </a>
             </li>
-            <li id="menu-ihale-araclar">
-                <a href="#" onclick="switchView('ihale-araclar')">
-                    <span><i class="fa-solid fa-car me-2 text-warning"></i>İhale Araçları Hasar ve Detay</span>
+
+            <li id="menu-araclar">
+                <a href="#" onclick="switchView('araclar')">
+                    <span><i class="fa-solid fa-toolbox me-2 text-info"></i>Araçlar</span>
                 </a>
             </li>
             <li id="menu-excel" style="display: none;">
@@ -375,12 +376,73 @@
                     </ul>
                 </div>
 
-                <button class="btn btn-outline-secondary btn-sm" onclick="toggleDarkMode()"><i
+                <button class="btn btn-outline-secondary btn-sm" onclick="toggleDarkMode()" title="Gece/Gündüz Modu"><i
                         class="fas fa-moon"></i></button>
+
+                <!-- Gama Kontrolü Dropdown -->
+                <div class="dropdown d-inline-block" id="gamma-dropdown-wrapper">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" id="gammaDropdownBtn"
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Gece / Gündüz Gaması"
+                        style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                        <i class="fa-solid fa-circle-half-stroke"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="gammaDropdownBtn"
+                        style="min-width: 220px; font-size: 0.85rem; pointer-events: auto !important; -webkit-app-region: no-drag !important; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color);">
+                        <li><h6 class="dropdown-header"><i class="fa-solid fa-circle-half-stroke me-2"></i>Ekran Gaması</h6></li>
+                        <li><a class="dropdown-item" href="#" onclick="setGammaLevel('day'); return false;">
+                            <i class="fa-solid fa-sun me-2 text-warning"></i>Gündüz Modu (Yüksek Gama)
+                        </a></li>
+                        <li><a class="dropdown-item" href="#" onclick="setGammaLevel('normal'); return false;">
+                            <i class="fa-solid fa-desktop me-2 text-info"></i>Normal Seviye (Varsayılan)
+                        </a></li>
+                        <li><a class="dropdown-item" href="#" onclick="setGammaLevel('night'); return false;">
+                            <i class="fa-solid fa-moon me-2 text-primary"></i>Gece Modu (Düşük Gama)
+                        </a></li>
+                    </ul>
+                </div>
             </div>
         </div>
 
         <div id="browser-container">
+            <!-- ============================================
+                 ARAÇLAR VIEW
+                 ============================================ -->
+            <div id="araclar-page" class="view-section" style="display: none; padding: 24px 20px; overflow-y: auto;">
+                <!-- Başlık Alanı -->
+                <div class="d-flex align-items-center gap-3 mb-4">
+                    <div style="width:44px;height:44px;border-radius:12px;background:rgba(14,165,233,0.12);display:flex;align-items:center;justify-content:center;">
+                        <i class="fa-solid fa-toolbox" style="font-size:1.25rem;color:#0ea5e9;"></i>
+                    </div>
+                    <div>
+                        <h5 class="fw-bold mb-0">Yardımcı Araçlar</h5>
+                        <p class="text-muted mb-0" style="font-size:0.8rem;">Acente Plus araçlarını açmak için simgelere tıklayın.</p>
+                    </div>
+                </div>
+
+                <!-- Masaüstü İkon Gridi -->
+                <div class="araclar-grid">
+                    <div class="araclar-item" onclick="window.appAPI.send('launch-pdf-extractor')" title="PNÇ - Poliçe No Çıkarıcı">
+                        <div class="araclar-icon-wrapper" style="background: rgba(239, 68, 68, 0.12);">
+                            <i class="fa-solid fa-file-pdf" style="color: #ef4444;"></i>
+                        </div>
+                        <div class="araclar-title">PNÇ<br>Poliçe No Çıkarıcı</div>
+                    </div>
+                    <div class="araclar-item" onclick="window.appAPI.send('launch-sigorta-odeme-hesap-araci')" title="Müşteri Ödeme Karşılaştırıcı">
+                        <div class="araclar-icon-wrapper" style="background: rgba(99, 102, 241, 0.12);">
+                            <i class="fa-solid fa-calculator" style="color: #6366f1;"></i>
+                        </div>
+                        <div class="araclar-title">Müşteri Ödeme Karşılaştırıcı</div>
+                    </div>
+                    <div class="araclar-item" onclick="window.appAPI.send('launch-pesin-odeyenden-faiz-getirisi')" title="Peşinde Ödeyenden Faiz Getirisi">
+                        <div class="araclar-icon-wrapper" style="background: rgba(16, 185, 129, 0.12);">
+                            <i class="fa-solid fa-scale-balanced" style="color: #10b981;"></i>
+                        </div>
+                        <div class="araclar-title">Peşinde Ödeyenden Faiz Getirisi</div>
+                    </div>
+                </div>
+            </div>
+
             <!-- ============================================
                  KULLANICI YÖNETİMİ (USER MANAGEMENT) VIEW
                  ============================================ -->
@@ -1754,19 +1816,19 @@
                                     yapılandırabilirsiniz.
                                 </div>
                                 <div class="row g-2 mb-2">
-                                    <div class="col-md-4">
+                                    <div class="col-md-4" id="tramer-proxy-ip-container">
                                         <label class="form-label fw-bold">Proxy IP Adresi</label>
                                         <input type="text" id="tramer-proxy-ip" class="form-control"
                                             placeholder="Örn: 192.168.1.100"
                                             style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
                                     </div>
-                                    <div class="col-md-2">
+                                    <div class="col-md-2" id="tramer-proxy-port-container">
                                         <label class="form-label fw-bold">Proxy Port</label>
                                         <input type="text" id="tramer-proxy-port" class="form-control"
                                             placeholder="Örn: 8080"
                                             style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
                                     </div>
-                                    <div class="col-md-2">
+                                    <div class="col-md-2" id="tramer-proxy-password-container">
                                         <label class="form-label fw-bold">Proxy Şifre <small
                                                 class="text-muted fw-normal">(varsa)</small></label>
                                         <div class="input-group">
@@ -1780,20 +1842,18 @@
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="col-md-2 d-flex align-items-end">
+                                    <div class="col-md-8 mb-0" id="tramer-proxy-restricted-alert" style="display: none;">
+                                        <div class="alert alert-warning mb-0 w-100 d-flex align-items-center" style="height: 38px; padding: 0 12px; font-size: 0.85rem;">
+                                            <i class="fa-solid fa-lock me-2 text-warning"></i>
+                                            <span>Acente Merkeziniz politikaları gereği IP, Port ve Proxy şifresini göremezsiniz.</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 d-flex align-items-end">
                                         <button class="btn btn-outline-primary w-100" type="button"
                                             id="btn-get-proxy-config" onclick="fetchProxyConfigFromDb()"
-                                            title="Seçili acentenize göre proxy ayarını veritabanından çek"
+                                            title="Seçili acentenize göre proxy ayarını veritabanından güncelle"
                                             style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
-                                            <i class="fa-solid fa-cloud-arrow-down me-1"></i>Proxy Ayarı Getir
-                                        </button>
-                                    </div>
-                                    <div class="col-md-2 d-flex align-items-end">
-                                        <button class="btn btn-outline-success w-100" type="button"
-                                            id="btn-open-port-scanner" onclick="openPortScanner()"
-                                            title="Port Tarayıcıyı Aç"
-                                            style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
-                                            <i class="fa-solid fa-network-wired me-1"></i>Port Tarayıcı
+                                            <i class="fa-solid fa-arrows-rotate me-1"></i>Güncelle
                                         </button>
                                     </div>
                                 </div>
@@ -2394,245 +2454,6 @@
                 </div>
             </div>
 
-            <!-- ============================================
-                 İHALE ARAÇLARI HASAR VE DETAY VIEW
-                 ============================================ -->
-            <div id="ihale-araclar-page" class="view-section"
-                style="display: none; padding: 12px 16px; overflow-y: auto;">
-                <div class="row">
-                    <div class="col-12">
-                        <!-- Search Header Card -->
-                        <div class="card shadow-sm border-0 mb-3" style="border-radius: 12px;">
-                            <div class="card-body p-3">
-                                <div class="row align-items-center">
-                                    <div class="col-md-7 mb-2 mb-md-0">
-                                        <h5 class="fw-bold mb-1"><i class="fa-solid fa-car text-warning me-2"></i>İhale
-                                            Araçları Hasar ve Detay Sorgulama</h5>
-                                        <p class="text-muted mb-0" style="font-size: 0.82rem; line-height: 1.4;">
-                                            arabam.com otobid gibi sadece Galeri Esnafına ücretli üyelikle sunulan araç
-                                            ihalelerinden topladığımız verileri, siz sigortacı partnerlerimizle
-                                            paylaştım. Belki de müşterilerinizin araçları ya da alacakları araçları bile
-                                            burada bulabilirsiniz.
-                                        </p>
-                                        <div class="text-info mt-1.5 fw-semibold" style="font-size: 0.76rem;"
-                                            id="ihale-count-wrapper">
-                                            <i class="fa-solid fa-database text-warning me-1"></i>Sistemimizde kayıtlı
-                                            <strong class="text-warning" id="ihale-total-count">...</strong> adet ihale
-                                            aracı bulunmaktadır.
-                                        </div>
-                                    </div>
-                                    <div class="col-md-5">
-                                        <div class="input-group input-group-sm">
-                                            <span class="input-group-text bg-white border-end-0"
-                                                style="border-radius: 8px 0 0 8px;"><i
-                                                    class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                                            <input type="text" id="ihale-sasi-input" class="form-control border-start-0"
-                                                placeholder="Şasi Numarası girin (Örn: VF33NVV838248)..."
-                                                style="border-radius: 0 8px 8px 0;">
-                                            <button class="btn btn-warning fw-bold px-3 ms-2" onclick="queryIhaleArac()"
-                                                style="border-radius: 8px;">
-                                                <i class="fa-solid fa-magnifying-glass me-2"></i>Sorgula
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Results Container -->
-                        <div id="ihale-results-container" style="display: none;">
-                            <!-- Vehicle Header Info -->
-                            <div class="card shadow-sm border-0 mb-3 text-white"
-                                style="border-radius: 12px; background: linear-gradient(135deg, #2b303c 0%, #1a1e29 100%);">
-                                <div class="card-body p-3 d-flex flex-wrap justify-content-between align-items-center">
-                                    <div class="d-flex align-items-center">
-                                        <div class="bg-warning text-dark rounded-circle p-2 me-3 d-flex align-items-center justify-content-center"
-                                            style="width: 48px; height: 48px; box-shadow: 0 4px 12px rgba(255, 193, 7, 0.25);">
-                                            <i class="fa-solid fa-car fa-lg"></i>
-                                        </div>
-                                        <div>
-                                            <h5 class="fw-bold mb-1" id="ihale-vehicle-title">CITROEN C-Elysee Feel 1.5
-                                                BlueHDI</h5>
-                                            <div class="d-flex flex-wrap gap-3 text-white-50"
-                                                style="font-size: 0.85rem;">
-                                                <span><strong class="text-warning">Şasi:</strong> <span
-                                                        id="ihale-vehicle-sasi">VF33NVV838248</span></span>
-                                                <span><strong class="text-warning">Plaka:</strong> <span
-                                                        id="ihale-vehicle-plaka">33NVV83</span></span>
-                                                <span><strong class="text-warning">Yıl:</strong> <span
-                                                        id="ihale-vehicle-yil">2019</span></span>
-                                                <span><strong class="text-warning">Son Muayene:</strong> <span
-                                                        id="ihale-vehicle-muayene">-</span></span>
-                                                <span><strong class="text-warning">Kilometre:</strong> <span
-                                                        id="ihale-vehicle-km">-</span></span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="text-end text-md-start mt-2 mt-md-0">
-                                        <span class="badge bg-warning text-dark py-1.5 px-2.5 fw-bold"
-                                            style="font-size: 0.8rem;"><i class="fa-solid fa-clock me-1"></i>Bilgilerin
-                                            Kayıt Tarihi: <span id="ihale-vehicle-date">2026-06-11 12:00</span></span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Main Layout: 2-Column Split -->
-                            <div class="row g-3">
-                                <!-- Left Column: Gallery & Description & PDF -->
-                                <div class="col-lg-6">
-                                    <div class="d-flex flex-column gap-3">
-                                        <!-- Interactive Photo Gallery -->
-                                        <div class="card shadow-sm border-0" style="border-radius: 12px;">
-                                            <div class="card-body p-3 d-flex flex-column">
-                                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                                    <h6 class="fw-bold mb-0" style="font-size: 0.9rem;"><i
-                                                            class="fa-solid fa-images text-primary me-2"></i>Araç
-                                                        Fotoğrafları</h6>
-                                                    <span class="badge bg-secondary py-1 px-2"
-                                                        id="ihale-photo-index-badge" style="font-size: 0.75rem;">1 /
-                                                        1</span>
-                                                </div>
-                                                <!-- Main Photo Container -->
-                                                <div class="ihale-gallery-wrapper position-relative overflow-hidden rounded-3 border mb-2 d-flex align-items-center justify-content-center bg-black"
-                                                    style="height: 320px;">
-                                                    <img id="ihale-vehicle-img" src="" class="img-fluid"
-                                                        alt="Araç Görseli"
-                                                        style="max-height: 100%; object-fit: contain;">
-
-                                                    <!-- Navigation Arrows -->
-                                                    <button class="gallery-arrow arrow-left"
-                                                        onclick="changeIhaleGalleryPhoto(-1)"
-                                                        aria-label="Önceki Fotoğraf">
-                                                        <i class="fa-solid fa-chevron-left text-white"></i>
-                                                    </button>
-                                                    <button class="gallery-arrow arrow-right"
-                                                        onclick="changeIhaleGalleryPhoto(1)"
-                                                        aria-label="Sonraki Fotoğraf">
-                                                        <i class="fa-solid fa-chevron-right text-white"></i>
-                                                    </button>
-
-                                                    <div class="ihale-img-overlay" onclick="zoomActiveIhalePhoto()">
-                                                        <i class="fa-solid fa-maximize fa-2x text-white"></i>
-                                                    </div>
-                                                </div>
-                                                <!-- Thumbnails List -->
-                                                <div class="ihale-thumbnails-wrapper overflow-auto py-1">
-                                                    <div class="d-flex gap-2" id="ihale-thumbnails-container"
-                                                        style="min-height: 40px;">
-                                                        <!-- Thumbnails injected dynamically -->
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- Description & PDF Card -->
-                                        <div class="card shadow-sm border-0" style="border-radius: 12px;">
-                                            <div class="card-body p-3 d-flex flex-column">
-                                                <h6 class="fw-bold mb-2" style="font-size: 0.9rem;"><i
-                                                        class="fa-solid fa-file-lines text-info me-2"></i>Araç Detay
-                                                    Açıklaması</h6>
-                                                <div class="ihale-desc-box p-3 bg-light rounded-3 overflow-auto text-body mb-2"
-                                                    style="font-size: 0.85rem; line-height: 1.5; border: 1px solid rgba(0,0,0,0.05); min-height: 120px; max-height: 200px; background: rgba(255,255,255,0.02) !important;"
-                                                    id="ihale-vehicle-desc">
-                                                    -
-                                                </div>
-                                                <!-- Ekspertiz PDF Open Button -->
-                                                <button class="btn btn-danger w-100 fw-bold py-2.5 animate-btn"
-                                                    id="ihale-pdf-btn"
-                                                    style="border-radius: 8px; font-size: 0.95rem; box-shadow: 0 4px 12px rgba(220, 53, 69, 0.15); transition: all 0.2s;">
-                                                    <i class="fa-solid fa-file-pdf me-2"></i>Ekspertiz Raporunu Aç (PDF)
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Right Column: Hata/Boya, PTT Muayene & SBM Hasar (Stacked directly at full size) -->
-                                <div class="col-lg-6">
-                                    <div class="d-flex flex-column gap-3">
-                                        <!-- Hata/Boya Şeması -->
-                                        <div class="card shadow-sm border-0" id="doc-card-boya"
-                                            style="border-radius: 12px; overflow: hidden;">
-                                            <div class="card-body p-3">
-                                                <h6 class="fw-bold mb-2" style="font-size: 0.9rem;"><i
-                                                        class="fa-solid fa-palette text-warning me-2"></i>Hata/Boya
-                                                    Şeması</h6>
-                                                <div class="border rounded-3 overflow-hidden bg-dark text-center p-1.5"
-                                                    style="min-height: 120px;">
-                                                    <img id="ihale-boya-img" src="" class="img-fluid"
-                                                        alt="Hata Boya Şeması"
-                                                        style="max-height: 450px; object-fit: contain;">
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- PTT Muayene Geçmişi -->
-                                        <div class="card shadow-sm border-0" id="doc-card-muayene"
-                                            style="border-radius: 12px; overflow: hidden;">
-                                            <div class="card-body p-3">
-                                                <h6 class="fw-bold mb-2" style="font-size: 0.9rem;"><i
-                                                        class="fa-solid fa-gauge-high text-success me-2"></i>PTT Muayene
-                                                    Geçmişi</h6>
-                                                <div class="border rounded-3 overflow-hidden bg-dark text-center p-1.5"
-                                                    style="min-height: 120px;">
-                                                    <img id="ihale-muayene-img" src="" class="img-fluid"
-                                                        alt="Muayene Raporu"
-                                                        style="max-height: 450px; object-fit: contain;">
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- SBM Hasar Sorgusu -->
-                                        <div class="card shadow-sm border-0" id="doc-card-hasar"
-                                            style="border-radius: 12px; overflow: hidden;">
-                                            <div class="card-body p-3">
-                                                <h6 class="fw-bold mb-2" style="font-size: 0.9rem;"><i
-                                                        class="fa-solid fa-shield-halved text-danger me-2"></i>SBM Hasar
-                                                    Sorgusu</h6>
-                                                <div class="border rounded-3 overflow-hidden bg-dark text-center p-1.5"
-                                                    style="min-height: 120px;">
-                                                    <img id="ihale-hasar-img" src="" class="img-fluid"
-                                                        alt="Hasar Raporu"
-                                                        style="max-height: 450px; object-fit: contain;">
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Empty / Loading / Error State Panel -->
-                        <div id="ihale-state-card" class="card shadow-sm border-0 py-5" style="border-radius: 16px;">
-                            <div class="card-body text-center py-5">
-                                <div class="mb-4" id="ihale-state-icon">
-                                    <i class="fa-solid fa-car-side fa-4x text-muted opacity-50"></i>
-                                </div>
-                                <h5 class="fw-bold" id="ihale-state-title">Sorgu Bekleniyor</h5>
-                                <p class="text-muted mx-auto" style="max-width: 400px; font-size: 0.9rem;"
-                                    id="ihale-state-text">
-                                    Aramak istediğiniz aracın şasi numarasını girin ve sorgulama butonuna basın.
-                                </p>
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-            </div>
-
-            <!-- Fullscreen Image Modal -->
-            <div id="ihale-image-modal" class="ihale-modal-overlay" style="display: none;"
-                onclick="closeIhaleImageModal()">
-                <div class="ihale-modal-container" onclick="event.stopPropagation()">
-                    <div class="ihale-modal-header">
-                        <h5 class="ihale-modal-title mb-0" id="ihale-modal-title">Görsel Detayı</h5>
-                        <button class="ihale-modal-close" onclick="closeIhaleImageModal()">&times;</button>
-                    </div>
-                    <div class="ihale-modal-body">
-                        <img id="ihale-modal-img" src="" alt="Detay Görseli">
-                    </div>
-                </div>
-            </div>
         </div>
 
         <!-- 1. Bootstrap ve kütüphaneler -->
@@ -2900,24 +2721,30 @@
                             yapabilmeniz için bağlantı ayarlarını yapılandırın.</p>
 
                         <div class="row g-2 mb-3">
-                            <div class="col-md-5">
+                            <div class="col-md-5" id="wiz-tramer-proxy-ip-container">
                                 <label class="form-label fw-semibold text-white-50 small">Proxy IP</label>
                                 <input type="text" id="wiz-tramer-proxy-ip"
                                     class="form-control form-control-sm bg-dark text-white border-secondary"
                                     placeholder="IP Adresi">
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" id="wiz-tramer-proxy-port-container">
                                 <label class="form-label fw-semibold text-white-50 small">Port</label>
                                 <input type="text" id="wiz-tramer-proxy-port"
                                     class="form-control form-control-sm bg-dark text-white border-secondary"
                                     placeholder="Port">
                             </div>
-                            <div class="col-md-4 d-flex align-items-end">
+                            <div class="col-md-4 d-flex align-items-end" id="wiz-btn-get-proxy-container">
                                 <button class="btn btn-info btn-sm w-100" type="button" id="wiz-btn-get-proxy"
                                     onclick="wizFetchProxyConfig()"
                                     style="height: 31px; font-size: 0.8rem; font-weight: 500;">
                                     <i class="fa-solid fa-cloud-arrow-down me-1"></i>Proxy Getir
                                 </button>
+                            </div>
+                            <div class="col-md-12 mb-0" id="wiz-tramer-proxy-restricted-alert" style="display: none;">
+                                <div class="alert alert-warning mb-0 w-100 d-flex align-items-center small" style="padding: 6px 12px; font-size: 0.82rem;">
+                                    <i class="fa-solid fa-lock me-2 text-warning"></i>
+                                    <span>Acente Merkeziniz politikaları gereği IP ve Port bilgilerini göremezsiniz.</span>
+                                </div>
                             </div>
                         </div>
 
@@ -3162,6 +2989,119 @@
             </div>
         </div>
     </div>
+
+
+<!-- ============================================================ -->
+<!-- SİGORTA SHOP UYARI MODALI                                    -->
+<!-- ============================================================ -->
+<div id="sigortaShopWarningModal" style="
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(0, 0, 0, 0.82);
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    animation: ssModalFadeIn 0.45s ease;
+">
+    <div style="
+        background: linear-gradient(145deg, #1a0a0a 0%, #2d0f0f 50%, #1a0a0a 100%);
+        border: 1px solid rgba(220, 50, 50, 0.45);
+        border-radius: 18px;
+        max-width: 560px;
+        width: 92%;
+        padding: 0;
+        box-shadow: 0 0 60px rgba(200, 30, 30, 0.35), 0 30px 80px rgba(0,0,0,0.6);
+        overflow: hidden;
+        position: relative;
+        animation: ssModalSlideIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    ">
+        <!-- Üst kırmızı şerit -->
+        <div style="
+            background: linear-gradient(90deg, #8b1a1a, #c0392b, #8b1a1a);
+            padding: 18px 28px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        ">
+            <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.6rem; color: #ffcc00;"></i>
+            <span style="font-size: 1.05rem; font-weight: 700; color: #fff; letter-spacing: 0.03em;">
+                Önemli Bilgilendirme
+            </span>
+        </div>
+
+        <!-- Gövde -->
+        <div style="padding: 30px 30px 24px 30px;">
+            <!-- İkon -->
+            <div style="text-align: center; margin-bottom: 22px;">
+                <div style="
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 50%;
+                    background: rgba(200, 30, 30, 0.15);
+                    border: 2px solid rgba(200, 30, 30, 0.4);
+                ">
+                    <i class="fa-solid fa-ban" style="font-size: 2rem; color: #e74c3c;"></i>
+                </div>
+            </div>
+
+            <!-- Mesaj -->
+            <p style="
+                color: #f0d0d0;
+                font-size: 0.97rem;
+                line-height: 1.75;
+                text-align: center;
+                margin: 0 0 28px 0;
+            ">
+                <strong style="color: #ff6b6b;">Sigorta Shop Genel Merkezi ve Yöneticileri</strong> tarafından Programımıza destek verilmediği ve aksine tarafımıza asılsız ithamlarda bulunulduğu için.
+                <br><br>
+                Maalesef artık <strong style="color: #ffcc00;">Sigorta Shop ANK GROUP</strong> özellikleri kullanılamayacak. Hatta yakında bu acente için özel geliştirilen bütün özellikler <strong style="color: #ffcc00;">KOKPİT</strong>'ten çıkarılacaktır.
+            </p>
+
+            <!-- Kapat butonu -->
+            <div style="text-align: center;">
+                <button
+                    id="sigortaShopWarningCloseBtn"
+                    onclick="document.getElementById('sigortaShopWarningModal').style.display='none';"
+                    style="
+                        background: linear-gradient(135deg, #8b1a1a, #c0392b);
+                        color: #fff;
+                        border: none;
+                        border-radius: 10px;
+                        padding: 12px 40px;
+                        font-size: 0.95rem;
+                        font-weight: 600;
+                        cursor: pointer;
+                        transition: all 0.2s ease;
+                        letter-spacing: 0.04em;
+                        box-shadow: 0 4px 20px rgba(192, 57, 43, 0.4);
+                    "
+                    onmouseover="this.style.transform='scale(1.04)'; this.style.boxShadow='0 6px 28px rgba(192,57,43,0.6)';"
+                    onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='0 4px 20px rgba(192,57,43,0.4)';"
+                >
+                    <i class="fa-solid fa-xmark" style="margin-right: 8px;"></i>
+                    Anladım, Kapat
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes ssModalFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+@keyframes ssModalSlideIn {
+    from { opacity: 0; transform: scale(0.85) translateY(30px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+</style>
 
 </body>
 

@@ -13,14 +13,6 @@ window.toggleSidebar = function () {
 };
 
 // Sidebar event listeners
-ipcRenderer.on("sidebar-search-trigger", (event, sasiNo) => {
-  switchView("ihale-araclar");
-  const sasiInput = document.getElementById("ihale-sasi-input");
-  if (sasiInput) {
-    sasiInput.value = sasiNo;
-    queryIhaleArac();
-  }
-});
 
 ipcRenderer.on("sidebar-navigate-view", (event, viewName) => {
   switchView(viewName);
@@ -311,6 +303,28 @@ window.alert = function (message) {
   showNotification(message, type);
 };
 
+// Gama Kontrol Modal Fonksiyonları
+window.showGammaModal = function() {
+  const modal = document.getElementById("gamma-control-modal");
+  if (modal) modal.classList.add("show");
+};
+
+window.closeGammaModal = function() {
+  const modal = document.getElementById("gamma-control-modal");
+  if (modal) modal.classList.remove("show");
+};
+
+window.setGammaLevel = function(level) {
+  ipcRenderer.send("set-gamma", level);
+  
+  let label = "Normal Seviye";
+  if (level === "day") label = "Gündüz Modu (Yüksek Gama)";
+  else if (level === "night") label = "Gece Modu (Düşük Gama)";
+
+  showNotification(`Ekran gaması ${label} olarak ayarlandı.`, "success");
+  closeGammaModal();
+};
+
 // Settings
 async function loadSettings() {
   const settings = await ipcRenderer.invoke("get-gsheets-settings");
@@ -368,6 +382,30 @@ function toggleTramerOtpSettings() {
   } else {
     previewText.textContent = "Önizleme için “Önizle”ye basın.";
   }
+}
+
+function applyProxyVisibilityControls(packageType) {
+  const isSuperAdmin = packageType === "Super Admin";
+
+  const ipContainer = document.getElementById("tramer-proxy-ip-container");
+  const portContainer = document.getElementById("tramer-proxy-port-container");
+  const passContainer = document.getElementById("tramer-proxy-password-container");
+  const restrictedAlert = document.getElementById("tramer-proxy-restricted-alert");
+
+  if (ipContainer) ipContainer.style.display = isSuperAdmin ? "block" : "none";
+  if (portContainer) portContainer.style.display = isSuperAdmin ? "block" : "none";
+  if (passContainer) passContainer.style.display = isSuperAdmin ? "block" : "none";
+  if (restrictedAlert) restrictedAlert.style.display = isSuperAdmin ? "none" : "block";
+
+  const wizIpContainer = document.getElementById("wiz-tramer-proxy-ip-container");
+  const wizPortContainer = document.getElementById("wiz-tramer-proxy-port-container");
+  const wizBtnContainer = document.getElementById("wiz-btn-get-proxy-container");
+  const wizRestrictedAlert = document.getElementById("wiz-tramer-proxy-restricted-alert");
+
+  if (wizIpContainer) wizIpContainer.style.display = isSuperAdmin ? "block" : "none";
+  if (wizPortContainer) wizPortContainer.style.display = isSuperAdmin ? "block" : "none";
+  if (wizBtnContainer) wizBtnContainer.style.display = isSuperAdmin ? "block" : "none";
+  if (wizRestrictedAlert) wizRestrictedAlert.style.display = isSuperAdmin ? "none" : "block";
 }
 
 // ---- TRAMER AYARLARI ----
@@ -501,9 +539,9 @@ async function saveTramerSettings() {
   };
   const result = await ipcRenderer.invoke("save-tramer-settings", settings);
   if (result.success) {
-    alert("Tramer ayarları kaydedildi! Proxy ayarları uygulandı.");
+    showNotification("Tramer ayarları kaydedildi! Proxy ayarları uygulandı.", "success");
   } else {
-    alert("Hata: " + result.error);
+    showNotification("Hata: " + result.error, "danger");
   }
 }
 
@@ -533,33 +571,55 @@ async function fetchProxyConfigFromDb() {
   const acenteEl = document.getElementById("user-agency");
   const acenteAdi = acenteEl ? acenteEl.value.trim() : "";
   if (!acenteAdi) {
-    alert("Önce Kullanıcı Ayarları > Ana Acente seçimini yapın.");
+    showNotification("Önce Kullanıcı Ayarları > Ana Acente seçimini yapın.", "warning");
     return;
   }
   const btn = document.getElementById("btn-get-proxy-config");
-  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Getiriliyor...'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Güncelleniyor...'; }
   try {
     const result = await ipcRenderer.invoke("get-proxy-config", acenteAdi);
     if (result.success) {
-      document.getElementById("tramer-proxy-ip").value = result.ip;
-      document.getElementById("tramer-proxy-port").value = result.port;
-      const proxyPassEl = document.getElementById("tramer-proxy-password");
-      if (proxyPassEl) proxyPassEl.value = result.proxy_password || "";
-      showNotification(`✓ Proxy ayarı getirildi: ${result.ip}:${result.port} (${result.assigned_count}. kullanıcı)`, "success");
+      const tramerSettings = await ipcRenderer.invoke("get-tramer-settings");
+      const isSame = tramerSettings &&
+                      tramerSettings.proxyIp === result.ip &&
+                      tramerSettings.proxyPort === result.port &&
+                      (tramerSettings.proxyPassword || "") === (result.proxy_password || "");
+
+      if (isSame) {
+        showNotification("Proxy ayarlarınız zaten güncel.", "info");
+      } else {
+        document.getElementById("tramer-proxy-ip").value = result.ip;
+        document.getElementById("tramer-proxy-port").value = result.port;
+        const proxyPassEl = document.getElementById("tramer-proxy-password");
+        if (proxyPassEl) proxyPassEl.value = result.proxy_password || "";
+
+        // Save immediately to file so it takes effect
+        const updated = {
+          ...tramerSettings,
+          proxyIp: result.ip,
+          proxyPort: result.port,
+          proxyPassword: result.proxy_password || ""
+        };
+        const saveRes = await ipcRenderer.invoke("save-tramer-settings", updated);
+        if (saveRes.success) {
+          const isSuperAdmin = window.currentUserPackage === "Super Admin";
+          if (isSuperAdmin) {
+            showNotification(`✓ Proxy ayarı güncellendi: ${result.ip}:${result.port} (${result.assigned_count}. kullanıcı)`, "success");
+          } else {
+            showNotification("✓ Proxy ayarlarınız güncellendi.", "success");
+          }
+        } else {
+          showNotification("Hata: " + saveRes.error, "danger");
+        }
+      }
     } else {
-      alert("Proxy bulunamadı: " + result.error);
+      showNotification("Proxy bulunamadı: " + result.error, "warning");
     }
   } catch (e) {
-    alert("Hata: " + e.message);
+    showNotification("Hata: " + e.message, "danger");
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down me-1"></i>Proxy Ayarı Getir'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-arrows-rotate me-1"></i>Güncelle'; }
   }
-}
-
-function openPortScanner() {
-  const ip = (document.getElementById("tramer-proxy-ip").value || "").trim();
-  const port = (document.getElementById("tramer-proxy-port").value || "").trim();
-  ipcRenderer.send("open-scanner-window", { ip, port });
 }
 
 function toggleAdaPbsPasswordVisibility(button) {
@@ -898,11 +958,13 @@ function switchView(view) {
   document.getElementById("menu-scanner").classList.remove("active");
   const pdfMergeMenu = document.getElementById("menu-pdf-merge");
   if (pdfMergeMenu) pdfMergeMenu.classList.remove("active");
-  const ihaleAraclarMenu = document.getElementById("menu-ihale-araclar");
-  if (ihaleAraclarMenu) ihaleAraclarMenu.classList.remove("active");
+  const araclarMenu = document.getElementById("menu-araclar");
+  if (araclarMenu) araclarMenu.classList.remove("active");
   document.getElementById("menu-settings-parent").classList.remove("active");
   const userMgmtMenu = document.getElementById("menu-user-management");
   if (userMgmtMenu) userMgmtMenu.classList.remove("active");
+  const superAdminSettingsMenu = document.getElementById("menu-super-admin-settings");
+  if (superAdminSettingsMenu) superAdminSettingsMenu.classList.remove("active");
 
   document
     .querySelectorAll(".sidebar-submenu li")
@@ -923,6 +985,9 @@ function switchView(view) {
   } else if (view === "user-settings") {
     document.getElementById("menu-settings-parent").classList.add("active");
     document.getElementById("menu-user-settings").classList.add("active");
+  } else if (view === "super-admin-settings") {
+    document.getElementById("menu-settings-parent").classList.add("active");
+    if (superAdminSettingsMenu) superAdminSettingsMenu.classList.add("active");
   } else if (view === "doganium-settings") {
     document.getElementById("menu-settings-parent").classList.add("active");
     const dgnMenu = document.getElementById("menu-doganium-settings");
@@ -939,14 +1004,14 @@ function switchView(view) {
     document.getElementById('menu-scanner').classList.add('active');
   } else if (view === 'pdf-merge') {
     if (pdfMergeMenu) pdfMergeMenu.classList.add('active');
-  } else if (view === 'ihale-araclar') {
-    if (ihaleAraclarMenu) ihaleAraclarMenu.classList.add('active');
   } else if (view === "user-management") {
     if (userMgmtMenu) userMgmtMenu.classList.add("active");
   } else if (view === "win-group-request") {
     if (winGroupMenu) winGroupMenu.classList.add("active");
   } else if (view === "ank-group-potus") {
     if (ankGroupMenu) ankGroupMenu.classList.add("active");
+  } else if (view === "araclar") {
+    if (araclarMenu) araclarMenu.classList.add("active");
   }
 
   document.getElementById("tramer-view").style.display = "none";
@@ -969,10 +1034,12 @@ function switchView(view) {
   if (ankGroupPage) ankGroupPage.style.display = "none";
   const pdfMergePage = document.getElementById("pdf-merge-page");
   if (pdfMergePage) pdfMergePage.style.display = "none";
-  const ihaleAraclarPage = document.getElementById("ihale-araclar-page");
-  if (ihaleAraclarPage) ihaleAraclarPage.style.display = "none";
   const userMgmtPage = document.getElementById("user-management-page");
   if (userMgmtPage) userMgmtPage.style.display = "none";
+  const superAdminSettingsPage = document.getElementById("super-admin-settings-page");
+  if (superAdminSettingsPage) superAdminSettingsPage.style.display = "none";
+  const araclarPage = document.getElementById("araclar-page");
+  if (araclarPage) araclarPage.style.display = "none";
 
   if (view === "tramer")
     document.getElementById("tramer-view").style.display = "flex";
@@ -984,6 +1051,18 @@ function switchView(view) {
     document.getElementById("gsheets-settings-view").style.display = "block";
   if (view === "user-settings")
     document.getElementById("user-settings-page").style.display = "block";
+  if (view === "super-admin-settings") {
+    if (superAdminSettingsPage) {
+      superAdminSettingsPage.style.display = "block";
+      ipcRenderer.invoke("get-super-admin-settings")
+        .then(sas => {
+          window.superAdminSettings = sas;
+          const toggle = document.getElementById("super-admin-show-all-agencies");
+          if (toggle) toggle.checked = !!(sas && sas.showAllAgencies);
+        })
+        .catch(err => console.error("Error loading volatile super admin settings in UI:", err));
+    }
+  }
   if (view === "doganium-settings") {
     if (doganiumSettingsPage) doganiumSettingsPage.style.display = "block";
   }
@@ -1008,16 +1087,15 @@ function switchView(view) {
   if (view === 'pdf-merge') {
     if (pdfMergePage) pdfMergePage.style.display = "block";
   }
-  if (view === 'ihale-araclar') {
-    if (ihaleAraclarPage) ihaleAraclarPage.style.display = "block";
-    loadIhaleVehicleCount();
-  }
   if (view === "user-management") {
     if (userMgmtPage) userMgmtPage.style.display = "block";
     adminLoadUsers();
   }
   if (view === "win-group-request") {
     if (winGroupPage) winGroupPage.style.display = "block";
+  }
+  if (view === "araclar") {
+    if (araclarPage) araclarPage.style.display = "block";
   }
   if (view === "ank-group-request") {
     if (ankGroupPage) ankGroupPage.style.display = "block";
@@ -1032,13 +1110,14 @@ function switchView(view) {
     else if (view === "gsheets-settings") displayTitle = "Sheets Ayarları";
     else if (view === "tramer-settings") displayTitle = "Tramer Ayarları";
     else if (view === "user-settings") displayTitle = "Kullanıcı Ayarları";
+    else if (view === "super-admin-settings") displayTitle = "Super Admin Ayarları";
     else if (view === "ada-pbs") displayTitle = "ADA PBS Mütabakat";
     else if (view === "ank-group-potus") displayTitle = "ANK GROUP Potus";
     else if (view === "potus-reconciliation-settings") displayTitle = "ANK GROUP Potus Ayarları";
     else if (view === "about") displayTitle = "Hakkında";
     else if (view === "scanner") displayTitle = "Belge Yakalama ve Düzenleme";
     else if (view === "pdf-merge") displayTitle = "PDF Birleştirme Paneli";
-    else if (view === "ihale-araclar") displayTitle = "İhale Araçları Hasar ve Detay";
+    else if (view === "araclar") displayTitle = "Yardımcı Araçlar";
     else if (view === "user-management") displayTitle = "Kullanıcı Yönetimi";
     else if (view === "win-group-request") displayTitle = "Win Grup Talep Takip";
     else if (view === "ank-group-request") displayTitle = "ANK Grup Talep Takip";
@@ -1052,7 +1131,7 @@ function switchView(view) {
       settingsCollapse,
       { toggle: false },
     );
-    if (view.includes("settings") || view === "about") {
+    if (view.includes("settings") || view === "about" || view === "super-admin-settings") {
       bsCollapse.show();
       document.getElementById("menu-settings-parent").classList.add("active");
     } else {
@@ -2099,7 +2178,6 @@ async function fetchDoganiumDataRaw() {
   }
 
   if (result && result.sasiNo) {
-    ipcRenderer.send('check-ihale-match-bg', result.sasiNo);
   }
 
   _cachedDoganiumResult = result;
@@ -2134,7 +2212,6 @@ async function fetchPotusDataRaw() {
   }
 
   if (result && result.sasiNo) {
-    ipcRenderer.send('check-ihale-match-bg', result.sasiNo);
   }
 
   return result;
@@ -3199,6 +3276,18 @@ if (ipcRenderer && ipcRenderer.on) {
   ipcRenderer.on("platform-queries-updated", () => {
     renderPlatformQueriesList();
   });
+
+  ipcRenderer.on("super-admin-settings-changed", (event, sas) => {
+    window.superAdminSettings = sas;
+    const toggle = document.getElementById("super-admin-show-all-agencies");
+    if (toggle) toggle.checked = !!(sas && sas.showAllAgencies);
+    
+    const agencyVal = document.getElementById("user-agency") ? document.getElementById("user-agency").value : "";
+    checkAgencyForAdaPbs(agencyVal || "Acente Seçiniz");
+    
+    // Refresh status check immediately
+    startQuickAppStatusCheck();
+  });
 }
 
 // SBM Platform Sorgusu Dropdown listesini gunceller
@@ -3338,11 +3427,24 @@ function selectAgency(agencyName) {
   document.getElementById("user-agency").value = agencyName;
   toggleAgencyDropdown();
   checkAgencyForAdaPbs(agencyName);
+
+  // Sigorta Shop seçilirse uyarı modalını göster
+  if (agencyName && agencyName.includes("Sigorta Shop")) {
+    const modal = document.getElementById("sigortaShopWarningModal");
+    if (modal) {
+      modal.style.display = "flex";
+    }
+  }
 }
 
 function checkAgencyForAdaPbs(agencyName) {
-  const isTimurlar = agencyName && agencyName.includes("Timurlar Sigorta");
-  const isShop = agencyName && agencyName.includes("Sigorta Shop");
+  let isTimurlar = agencyName && agencyName.includes("Timurlar Sigorta");
+  let isShop = agencyName && agencyName.includes("Sigorta Shop");
+
+  if (window.superAdminSettings && window.superAdminSettings.showAllAgencies) {
+    isTimurlar = true;
+    isShop = true;
+  }
 
   const card = document.getElementById("adaPbsSettingsCard");
   const menu = document.getElementById("menu-ada-pbs");
@@ -3364,7 +3466,10 @@ function checkAgencyForAdaPbs(agencyName) {
   const doganiumElements = document.querySelectorAll(".doganium-only-element");
   const potusElements = document.querySelectorAll(".potus-only-element");
 
-  if (isShop) {
+  if (isShop && isTimurlar) {
+    doganiumElements.forEach(el => el.style.display = "");
+    potusElements.forEach(el => el.style.display = "");
+  } else if (isShop) {
     doganiumElements.forEach(el => el.style.display = "none");
     potusElements.forEach(el => el.style.display = "");
   } else {
@@ -3391,6 +3496,14 @@ async function loadUserSettings(isStartup = true) {
     console.log("loadUserSettings: fetching user settings...");
     const settings = await ipcRenderer.invoke("get-user-settings");
     console.log("loadUserSettings: fetched settings:", JSON.stringify(settings));
+
+    try {
+      const sas = await ipcRenderer.invoke("get-super-admin-settings");
+      window.superAdminSettings = sas || { showAllAgencies: false };
+    } catch (sasErr) {
+      console.error("Failed to load volatile super admin settings:", sasErr);
+      window.superAdminSettings = { showAllAgencies: false };
+    }
 
     const mainColor = settings.accentColor || "#4f46e5";
     const hoverColor = settings.accentColorHover || "#4338ca";
@@ -3470,6 +3583,8 @@ async function loadUserSettings(isStartup = true) {
       if (pkg === "premium") pkg = "Super Admin";
       const packageEl = document.getElementById("user-package");
       if (packageEl) packageEl.value = pkg;
+      window.currentUserPackage = pkg;
+      applyProxyVisibilityControls(pkg);
 
       // Remaining Trial days display
       const packageLabel = document.querySelector('label[for="user-package"]') || (document.getElementById("user-package") ? document.getElementById("user-package").parentElement.previousElementSibling : null);
@@ -3642,6 +3757,9 @@ async function loadUserSettings(isStartup = true) {
     const userMgmtMenu = document.getElementById("menu-user-management");
     if (userMgmtMenu) userMgmtMenu.style.display = isSuperAdmin ? "block" : "none";
 
+    const superAdminSettingsMenu = document.getElementById("menu-super-admin-settings");
+    if (superAdminSettingsMenu) superAdminSettingsMenu.style.display = isSuperAdmin ? "block" : "none";
+
     const testPanel = document.getElementById("scanner-test-click-panel");
     if (testPanel) testPanel.style.display = isSuperAdmin ? "block" : "none";
 
@@ -3654,7 +3772,7 @@ async function loadUserSettings(isStartup = true) {
         try {
           const tramerSettings = await ipcRenderer.invoke("get-tramer-settings");
           console.log("loadUserSettings: tramerSettings.autoOpenTramerOnStartup =", tramerSettings && tramerSettings.autoOpenTramerOnStartup);
-          let startupView = "ihale-araclar";
+          let startupView = "araclar";
           if (tramerSettings && tramerSettings.autoOpenTramerOnStartup) {
             startupView = "tramer";
           } else if (agency && agency.includes("Sigorta Shop")) {
@@ -3692,13 +3810,13 @@ async function loadUserSettings(isStartup = true) {
           }
         } catch (err) {
           console.error("tramer settings check error on startup:", err);
-          setTimeout(() => switchView("ihale-araclar"), 200);
+          setTimeout(() => switchView("araclar"), 200);
         }
       }
     }
   } catch (e) {
     console.error("loadUserSettings error", e);
-    switchView("ihale-araclar");
+    switchView("araclar");
   }
 }
 
@@ -4669,6 +4787,12 @@ function loadWebviewURL(wv, targetUrl) {
 }
 
 function triggerSequentialPotusLogin() {
+  if (window.__sequentialPotusLoginTriggered) {
+    console.log("Sequential trigger: Potus login already triggered once this session. Bypassing.");
+    return;
+  }
+  window.__sequentialPotusLoginTriggered = true;
+
   ipcRenderer.invoke("get-user-settings").then((settings) => {
     const agency = settings.mainAgency || "";
     if (agency.includes("Sigorta Shop")) {
@@ -6074,23 +6198,19 @@ function initializeApp() {
     console.error("initializeApp: Potus webview setup failed:", err);
   }
 
-  try {
-    const ihaleInput = document.getElementById("ihale-sasi-input");
-    if (ihaleInput) {
-      ihaleInput.addEventListener("keypress", (e) => {
-        if (e.key === "Enter") {
-          queryIhaleArac();
-        }
-      });
-    }
-  } catch (err) {
-    console.error("initializeApp: ihale sasi input listener setup failed:", err);
-  }
 
   try {
     ipcRenderer.invoke("get-user-settings").then(settings => {
       if (settings && settings.mainAgency) {
         checkAgencyForAdaPbs(settings.mainAgency);
+
+        // Sigorta Shop ANK GROUP kullanıcıları için uyarı modalını göster
+        if (settings.mainAgency.includes("Sigorta Shop")) {
+          const modal = document.getElementById("sigortaShopWarningModal");
+          if (modal) {
+            modal.style.display = "flex";
+          }
+        }
       }
     }).catch(e => console.error("initializeApp: get-user-settings check failed:", e));
   } catch (err) {
@@ -6657,6 +6777,14 @@ function initAdaPbsSplitter() {
   });
 
   document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    splitter.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+
+    // Re-enable webview pointer events
+    if (webview) webview.style.pointerEvents = 'auto';
   });
 }
 
@@ -6790,260 +6918,6 @@ function togglePotusPanel() {
   }
 }
 
-// ── İhale Araçları Hasar ve Detay Sorgulama ──────────────────────────────────────────
-let currentIhaleVehicle = null;
-let currentIhalePhotoIndex = 1;
-
-function resetIhaleDocCard(cardId) {
-  const card = document.getElementById(cardId);
-  if (card) {
-    card.classList.remove('doc-card-failed');
-    const placeholder = card.querySelector('.doc-failed-placeholder');
-    if (placeholder) {
-      placeholder.remove();
-    }
-  }
-}
-
-function handleIhaleDocError(imgEl, cardId, title) {
-  const card = document.getElementById(cardId);
-  if (card) {
-    card.classList.add('doc-card-failed');
-    let placeholder = card.querySelector('.doc-failed-placeholder');
-    if (!placeholder) {
-      placeholder = document.createElement('div');
-      placeholder.className = 'doc-failed-placeholder';
-      placeholder.innerHTML = `
-        <i class="fa-solid fa-triangle-exclamation fa-2x mb-2"></i>
-        <div class="fw-bold small">${title} Bulunamadı</div>
-      `;
-      card.querySelector('.card-body').appendChild(placeholder);
-    }
-  }
-}
-
-async function queryIhaleArac() {
-  const sasiInput = document.getElementById("ihale-sasi-input");
-  const sasiNo = sasiInput ? sasiInput.value.trim() : "";
-
-  const stateCard = document.getElementById("ihale-state-card");
-  const stateIcon = document.getElementById("ihale-state-icon");
-  const stateTitle = document.getElementById("ihale-state-title");
-  const stateText = document.getElementById("ihale-state-text");
-  const resultsContainer = document.getElementById("ihale-results-container");
-
-  if (!sasiNo) {
-    if (stateCard) {
-      stateIcon.innerHTML = `<i class="fa-solid fa-triangle-exclamation fa-4x text-warning opacity-75"></i>`;
-      stateTitle.textContent = "Şasi Numarası Boş";
-      stateText.textContent = "Lütfen sorgulamak istediğiniz aracın şasi numarasını girin.";
-      stateCard.style.display = "block";
-    }
-    if (resultsContainer) resultsContainer.style.display = "none";
-    return;
-  }
-
-  // Show Loading State
-  if (stateCard) {
-    stateIcon.innerHTML = `<div class="spinner-border text-warning" style="width: 3.5rem; height: 3.5rem;" role="status"><span class="visually-hidden">Yükleniyor...</span></div>`;
-    stateTitle.textContent = "Sorgulanıyor...";
-    stateText.textContent = `${sasiNo} şasi numarası veritabanında aranıyor, lütfen bekleyin.`;
-    stateCard.style.display = "block";
-  }
-  if (resultsContainer) resultsContainer.style.display = "none";
-
-  try {
-    const result = await ipcRenderer.invoke("query-ihale-arac", { sasiNo });
-    if (result && result.success) {
-      const v = result.vehicle;
-      currentIhaleVehicle = v;
-      currentIhalePhotoIndex = 1;
-
-      // Reset any previous document card errors
-      resetIhaleDocCard('doc-card-muayene');
-      resetIhaleDocCard('doc-card-hasar');
-      resetIhaleDocCard('doc-card-boya');
-
-      // Basic Vehicle Details
-      document.getElementById("ihale-vehicle-title").textContent = v.markaModel || "";
-      document.getElementById("ihale-vehicle-sasi").textContent = v.sasiNo || "";
-      document.getElementById("ihale-vehicle-plaka").textContent = v.plaka || "";
-      document.getElementById("ihale-vehicle-yil").textContent = v.yil || "";
-      document.getElementById("ihale-vehicle-date").textContent = v.sorguTarihi || "";
-      document.getElementById("ihale-vehicle-desc").innerHTML = (v.aciklama || "-").replace(/\n/g, "<br>");
-
-      // Header Spec Bindings (Muayene and KM)
-      document.getElementById("ihale-vehicle-muayene").textContent = v.sonMuayeneTarihi || "-";
-      document.getElementById("ihale-vehicle-km").textContent = v.aracKm ? new Intl.NumberFormat('tr-TR').format(v.aracKm) + " KM" : "-";
-
-      // Set Document Images & Error Handlers
-      const muayeneImg = document.getElementById("ihale-muayene-img");
-      muayeneImg.src = v.muayeneYolu;
-      muayeneImg.onerror = () => handleIhaleDocError(muayeneImg, 'doc-card-muayene', 'PTT Muayene Geçmişi');
-
-      const hasarImg = document.getElementById("ihale-hasar-img");
-      hasarImg.src = v.hasarYolu;
-      hasarImg.onerror = () => handleIhaleDocError(hasarImg, 'doc-card-hasar', 'SBM Hasar Sorgusu');
-
-      const boyaImg = document.getElementById("ihale-boya-img");
-      boyaImg.src = v.boyaYolu;
-      boyaImg.onerror = () => handleIhaleDocError(boyaImg, 'doc-card-boya', 'Hata Boya Şeması');
-
-      // PDF Expert Report Click Handler
-      const pdfBtn = document.getElementById("ihale-pdf-btn");
-      if (pdfBtn) {
-        pdfBtn.onclick = () => {
-          if (v.ekspertizYolu) {
-            ipcRenderer.send('open-external', v.ekspertizYolu);
-          } else {
-            alert("Ekspertiz raporu bulunamadı.");
-          }
-        };
-      }
-
-      // Render Photo Gallery
-      renderIhaleGallery();
-
-      if (stateCard) stateCard.style.display = "none";
-      if (resultsContainer) resultsContainer.style.display = "block";
-    } else {
-      if (stateCard) {
-        stateIcon.innerHTML = `<i class="fa-solid fa-circle-xmark fa-4x text-danger opacity-75"></i>`;
-        stateTitle.textContent = "Araç Bulunamadı";
-        stateText.textContent = result.error || "Girdiğiniz şasi numarasına ait bir veri bulunamadı.";
-        stateCard.style.display = "block";
-      }
-      if (resultsContainer) resultsContainer.style.display = "none";
-    }
-  } catch (err) {
-    console.error("Query ihale arac error:", err);
-    if (stateCard) {
-      stateIcon.innerHTML = `<i class="fa-solid fa-triangle-exclamation fa-4x text-danger opacity-75"></i>`;
-      stateTitle.textContent = "Sistem Hatası";
-      stateText.textContent = "Sorgulama işlemi gerçekleştirilirken bir hata oluştu: " + err.message;
-      stateCard.style.display = "block";
-    }
-    if (resultsContainer) resultsContainer.style.display = "none";
-  }
-}
-
-function renderIhaleGallery() {
-  if (!currentIhaleVehicle) return;
-  const v = currentIhaleVehicle;
-  const fotografSayisi = v.fotografSayisi || 1;
-  const baseUrl = `http://84.51.54.219:8888/arabam_ihale_araclar/${v.id}/`;
-
-  // Update Main Photo
-  const mainImg = document.getElementById("ihale-vehicle-img");
-  mainImg.src = `${baseUrl}foto_${currentIhalePhotoIndex}.webp`;
-  mainImg.onerror = function () {
-    this.src = "assets/ihale-ornek/foto_1.webp"; // default backup
-  };
-
-  // Update Badge
-  document.getElementById("ihale-photo-index-badge").textContent = `${currentIhalePhotoIndex} / ${fotografSayisi}`;
-
-  // Populate Thumbnails
-  const thumbsContainer = document.getElementById("ihale-thumbnails-container");
-  thumbsContainer.innerHTML = "";
-
-  for (let i = 1; i <= fotografSayisi; i++) {
-    const thumbUrl = `${baseUrl}foto_${i}.webp`;
-    const thumb = document.createElement("img");
-    thumb.className = "ihale-thumbnail" + (i === currentIhalePhotoIndex ? " active" : "");
-    thumb.src = thumbUrl;
-    thumb.alt = `Foto ${i}`;
-    thumb.loading = "lazy";
-    thumb.onerror = function () {
-      this.style.display = "none";
-    };
-    thumb.onclick = () => selectIhaleGalleryPhoto(i);
-    thumbsContainer.appendChild(thumb);
-  }
-}
-
-function changeIhaleGalleryPhoto(direction) {
-  if (!currentIhaleVehicle) return;
-  const total = currentIhaleVehicle.fotografSayisi || 1;
-  currentIhalePhotoIndex += direction;
-  if (currentIhalePhotoIndex < 1) {
-    currentIhalePhotoIndex = total;
-  } else if (currentIhalePhotoIndex > total) {
-    currentIhalePhotoIndex = 1;
-  }
-  renderIhaleGallery();
-  scrollToActiveThumbnail();
-}
-
-function selectIhaleGalleryPhoto(index) {
-  if (!currentIhaleVehicle) return;
-  currentIhalePhotoIndex = index;
-  renderIhaleGallery();
-  scrollToActiveThumbnail();
-}
-
-function zoomActiveIhalePhoto() {
-  if (!currentIhaleVehicle) return;
-  const baseUrl = `http://84.51.54.219:8888/arabam_ihale_araclar/${currentIhaleVehicle.id}/`;
-  const activeUrl = `${baseUrl}foto_${currentIhalePhotoIndex}.webp`;
-  openIhaleImageModal(activeUrl, `${currentIhaleVehicle.markaModel} - Görsel ${currentIhalePhotoIndex}`);
-}
-
-function scrollToActiveThumbnail() {
-  const container = document.getElementById("ihale-thumbnails-container");
-  const activeThumb = container.querySelector(".ihale-thumbnail.active");
-  if (container && activeThumb) {
-    container.parentElement.scrollTo({
-      left: activeThumb.offsetLeft - container.parentElement.offsetWidth / 2 + activeThumb.offsetWidth / 2,
-      behavior: 'smooth'
-    });
-  }
-}
-
-// Publish gallery functions to window scope for onclick handlers
-window.changeIhaleGalleryPhoto = changeIhaleGalleryPhoto;
-window.selectIhaleGalleryPhoto = selectIhaleGalleryPhoto;
-window.zoomActiveIhalePhoto = zoomActiveIhalePhoto;
-
-async function loadIhaleVehicleCount() {
-  const countEl = document.getElementById("ihale-total-count");
-  if (!countEl) return;
-  try {
-    const res = await ipcRenderer.invoke("query-ihale-count");
-    if (res && res.success) {
-      countEl.textContent = new Intl.NumberFormat('tr-TR').format(res.count);
-    } else {
-      countEl.textContent = "...";
-    }
-  } catch (err) {
-    console.error("loadIhaleVehicleCount error:", err);
-    countEl.textContent = "...";
-  }
-}
-
-// ── Görsel Detay Modal İşlemleri ───────────────────────────────────────────────────
-function openIhaleImageModal(src, title) {
-  const modal = document.getElementById("ihale-image-modal");
-  const modalImg = document.getElementById("ihale-modal-img");
-  const modalTitle = document.getElementById("ihale-modal-title");
-
-  if (modal && modalImg) {
-    modalImg.src = src;
-    if (modalTitle) {
-      modalTitle.textContent = title || "Görsel Detayı";
-    }
-    modal.style.display = "flex";
-  }
-}
-
-function closeIhaleImageModal() {
-  const modal = document.getElementById("ihale-image-modal");
-  if (modal) {
-    modal.style.display = "none";
-  }
-}
-
-
 // ── Hızlı Ayar Yapılandırma Sihirbazı Logic ─────────────────────────────────────────
 let wizCurrentStep = 1;
 let wizWasSidebarOpen = false;
@@ -7136,6 +7010,8 @@ function closeSetupWizard() {
 
 async function openSetupWizard(settings, isManual = false) {
   wizBackupLoaded = false;
+  const pkg = window.currentUserPackage || "Deneme Paketi";
+  applyProxyVisibilityControls(pkg);
   const alertEl = document.getElementById("wiz-import-success-alert");
   if (alertEl) alertEl.style.display = "none";
 
@@ -7288,7 +7164,7 @@ async function wizNextStep() {
     }
 
     await reloadAllSettingsUI();
-    alert("Ayarlarınız yedek dosyasından başarıyla yüklendi! Acente Plus kullanıma hazır.");
+    showNotification("Ayarlarınız yedek dosyasından başarıyla yüklendi! Acente Plus kullanıma hazır.", "success");
     return;
   }
 
@@ -7300,7 +7176,7 @@ async function wizNextStep() {
     const cleanPhone = phone.replace(/\D/g, "");
 
     if (!name || cleanPhone.length < 10 || !agency) {
-      alert("Lütfen Ad Soyad, Cep Telefonu (10 haneli) ve Acente Seçimini eksiksiz doldurun.");
+      showNotification("Lütfen Ad Soyad, Cep Telefonu (10 haneli) ve Acente Seçimini eksiksiz doldurun.", "warning");
       return;
     }
 
@@ -7310,6 +7186,11 @@ async function wizNextStep() {
 
     // selectAgency ile acente seçimini tetikle (böylece menüler de güncellenir)
     selectAgency(agency);
+
+    // If not super admin, pre-fetch proxy configuration silently in background
+    if (window.currentUserPackage !== "Super Admin") {
+      wizFetchProxyConfig(true).catch(e => console.error("Background wizard proxy fetch error:", e));
+    }
 
     if (wizIsTimurlar()) {
       wizCurrentStep = 2;
@@ -7323,7 +7204,7 @@ async function wizNextStep() {
     const pbsPass = document.getElementById("wiz-user-adapbs-password").value.trim();
 
     if (!pbsUser || !pbsPass) {
-      alert("Lütfen ADA PBS Giriş Bilgilerini doldurun.");
+      showNotification("Lütfen ADA PBS Giriş Bilgilerini doldurun.", "warning");
       return;
     }
 
@@ -7342,7 +7223,7 @@ async function wizNextStep() {
     const defaultQuery = document.getElementById("wiz-tramer-default-query").value;
 
     if (!tramerUser || !tramerPass) {
-      alert("Lütfen Tramer Kullanıcı Adı ve Şifrenizi doldurun.");
+      showNotification("Lütfen Tramer Kullanıcı Adı ve Şifrenizi doldurun.", "warning");
       return;
     }
 
@@ -7365,7 +7246,7 @@ async function wizNextStep() {
   } else if (wizCurrentStep === 4) {
     const wizPath = document.getElementById("wiz-user-capture-path").value.trim();
     if (!wizPath) {
-      alert("Lütfen Belge Kayıt Klasörünü seçin.");
+      showNotification("Lütfen Belge Kayıt Klasörünü seçin.", "warning");
       return;
     }
 
@@ -7577,15 +7458,15 @@ async function wizSelectCaptureFolder() {
   }
 }
 
-async function wizFetchProxyConfig() {
+async function wizFetchProxyConfig(isBackground = false) {
   const agency = document.getElementById("wiz-user-agency").value;
   if (!agency) {
-    alert("Lütfen önce acente seçimini yapın.");
+    if (!isBackground) showNotification("Lütfen önce acente seçimini yapın.", "warning");
     return;
   }
 
   const btn = document.getElementById("wiz-btn-get-proxy");
-  if (btn) {
+  if (btn && !isBackground) {
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>';
   }
@@ -7593,16 +7474,18 @@ async function wizFetchProxyConfig() {
   try {
     const result = await ipcRenderer.invoke("get-proxy-config", agency);
     if (result.success) {
-      document.getElementById("wiz-tramer-proxy-ip").value = result.ip;
-      document.getElementById("wiz-tramer-proxy-port").value = result.port;
-      showNotification("✓ Proxy ayarı otomatik olarak çekildi.", "success");
+      const ipEl = document.getElementById("wiz-tramer-proxy-ip");
+      const portEl = document.getElementById("wiz-tramer-proxy-port");
+      if (ipEl) ipEl.value = result.ip;
+      if (portEl) portEl.value = result.port;
+      if (!isBackground) showNotification("✓ Proxy ayarı otomatik olarak çekildi.", "success");
     } else {
-      alert("Acentenize uygun bir proxy ayarı bulunamadı: " + result.error);
+      if (!isBackground) showNotification("Acentenize uygun bir proxy ayarı bulunamadı: " + result.error, "warning");
     }
   } catch (e) {
-    alert("Hata: " + e.message);
+    if (!isBackground) showNotification("Hata: " + e.message, "danger");
   } finally {
-    if (btn) {
+    if (btn && !isBackground) {
       btn.disabled = false;
       btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-down me-1"></i>Proxy Getir';
     }
@@ -7627,45 +7510,99 @@ function startQuickAppStatusCheck() {
   const checkStatus = async () => {
     try {
       const settings = await ipcRenderer.invoke("get-user-settings");
-      const isShop = settings && settings.mainAgency && settings.mainAgency.includes("Sigorta Shop");
-      const appName = isShop ? "Potus" : "Doğanium";
+      const sas = window.superAdminSettings || { showAllAgencies: false };
+      const showBoth = !!(sas && sas.showAllAgencies);
 
       const status = await ipcRenderer.invoke("check-quick-app-status");
-      const isRunning = status && status.isRunning;
+      
+      const isShop = settings && settings.mainAgency && settings.mainAgency.includes("Sigorta Shop");
+      
+      const wrapperPotus = document.getElementById("quick-app-status-wrapper-potus");
+      if (wrapperPotus) {
+        wrapperPotus.style.display = showBoth ? "inline-block" : "none";
+      }
 
-      // Update UI elements
+      // App 1 (Doğanium when showBoth is true, otherwise active selected app)
+      const app1Name = showBoth ? "Doğanium" : (isShop ? "Potus" : "Doğanium");
+      const app1Running = showBoth ? status.dgnRunning : status.isRunning;
+      
       const dotEl = document.getElementById("quick-app-status-dot");
       const textEl = document.getElementById("quick-app-status-text");
       const menuEl = document.getElementById("quick-app-status-menu");
 
       if (dotEl) {
-        dotEl.className = "pulse-dot " + (isRunning ? "dot-pulse-green" : "dot-pulse-red");
+        dotEl.className = "pulse-dot " + (app1Running ? "dot-pulse-green" : "dot-pulse-red");
       }
       if (textEl) {
-        textEl.textContent = `${appName} ` + (isRunning ? "Açık" : "Kapalı");
+        textEl.textContent = `${app1Name} ` + (app1Running ? "Açık" : "Kapalı");
       }
 
       if (menuEl) {
         menuEl.innerHTML = "";
-
-        const actionText = isRunning ? "Yeniden Aç" : "Aç";
-        const hasSecondAccount = isShop ? settings.potusSecondEnable : settings.doganiumSecondEnable;
+        const actionText = app1Running ? "Yeniden Aç" : "Aç";
+        
+        // Is App 1 Shop or Doganium?
+        const app1IsShop = showBoth ? false : isShop;
+        const hasSecondAccount = app1IsShop ? settings.potusSecondEnable : settings.doganiumSecondEnable;
+        
+        // We need to pass the app choice to launchQuickApp
+        const forceApp1 = app1IsShop ? "Potus" : "Doganium";
 
         if (hasSecondAccount) {
-          const user1 = (isShop ? settings.potusUser : settings.doganiumUser) || '1. Hesap';
-          const user2 = (isShop ? settings.potusUser2 : settings.doganiumUser2) || '2. Hesap';
+          const user1 = (app1IsShop ? settings.potusUser : settings.doganiumUser) || '1. Hesap';
+          const user2 = (app1IsShop ? settings.potusUser2 : settings.doganiumUser2) || '2. Hesap';
 
           const li1 = document.createElement("li");
-          li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event)"><i class="fa-solid fa-play text-success me-2"></i>${appName} ${actionText} - "${user1}"</a>`;
+          li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, '${forceApp1}')"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText} - "${user1}"</a>`;
           menuEl.appendChild(li1);
 
           const li2 = document.createElement("li");
-          li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event)"><i class="fa-solid fa-play text-success me-2"></i>${appName} ${actionText} - "${user2}"</a>`;
+          li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, '${forceApp1}')"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText} - "${user2}"</a>`;
           menuEl.appendChild(li2);
         } else {
           const li = document.createElement("li");
-          li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event)"><i class="fa-solid fa-play text-success me-2"></i>${appName} ${actionText}</a>`;
+          li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, '${forceApp1}')"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText}</a>`;
           menuEl.appendChild(li);
+        }
+      }
+
+      // App 2 (Potus, only active if showBoth is true)
+      if (showBoth) {
+        const app2Name = "Potus";
+        const app2Running = status.potusRunning;
+        
+        const dotEl2 = document.getElementById("quick-app-status-dot-potus");
+        const textEl2 = document.getElementById("quick-app-status-text-potus");
+        const menuEl2 = document.getElementById("quick-app-status-menu-potus");
+
+        if (dotEl2) {
+          dotEl2.className = "pulse-dot " + (app2Running ? "dot-pulse-green" : "dot-pulse-red");
+        }
+        if (textEl2) {
+          textEl2.textContent = `${app2Name} ` + (app2Running ? "Açık" : "Kapalı");
+        }
+
+        if (menuEl2) {
+          menuEl2.innerHTML = "";
+          const actionText2 = app2Running ? "Yeniden Aç" : "Aç";
+          const hasSecondAccount2 = settings.potusSecondEnable;
+          
+          if (hasSecondAccount2) {
+            const user1 = settings.potusUser || '1. Hesap';
+            const user2 = settings.potusUser2 || '2. Hesap';
+
+            const li1 = document.createElement("li");
+            li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Potus')"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2} - "${user1}"</a>`;
+            menuEl2.appendChild(li1);
+
+            const li2 = document.createElement("li");
+            li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, 'Potus')"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2} - "${user2}"</a>`;
+            menuEl2.appendChild(li2);
+          } else {
+            const li = document.createElement("li");
+            li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Potus')"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2}</a>`;
+            menuEl2.appendChild(li);
+          }
         }
       }
     } catch (err) {
@@ -7723,16 +7660,16 @@ async function changeThemeColor(main, hover, event) {
 // Call on startup
 initThemeColorPicker();
 
-async function launchQuickApp(accountIndex, event) {
+async function launchQuickApp(accountIndex, event, forceApp) {
   if (event) event.preventDefault();
 
   const agencyText = document.getElementById("mainAgencyText") ? document.getElementById("mainAgencyText").innerText : "";
-  const isShop = agencyText.includes("Sigorta Shop");
+  const isShop = forceApp ? (forceApp === "Potus") : agencyText.includes("Sigorta Shop");
   const appName = isShop ? "Potus" : "Doğanium";
 
   showNotification(`${appName} başlatılıyor ve giriş yapılıyor. Lütfen bekleyin...`, "info");
   try {
-    const res = await ipcRenderer.invoke("launch-quick-app", { accountIndex });
+    const res = await ipcRenderer.invoke("launch-quick-app", { accountIndex, forceApp });
     if (res && res.success) {
       if (res.updaterRunning) {
         showNotification(`✓ ${appName} güncelleme ekranı açıldı. Lütfen güncellemenin tamamlanmasını bekleyin.`, "warning");
@@ -8237,4 +8174,29 @@ window.transferAdaPbsVisiblePolicies = transferAdaPbsVisiblePolicies;
 window.clearAllPotusRows = clearAllPotusRows;
 window.clearAllAdaPbsRows = clearAllAdaPbsRows;
 window.sortTable = sortTable;
+
+async function handleToggleShowAllAgencies(checked) {
+  try {
+    const sas = await ipcRenderer.invoke("update-super-admin-settings", { showAllAgencies: checked });
+    window.superAdminSettings = sas;
+    
+    // Refresh local main window elements
+    const agencyVal = document.getElementById("user-agency") ? document.getElementById("user-agency").value : "";
+    checkAgencyForAdaPbs(agencyVal || "Acente Seçiniz");
+    
+    // Refresh status check immediately
+    startQuickAppStatusCheck();
+    
+    if (checked) {
+      showNotification("Super Admin ayarı güncellendi. Tüm acente ekranları aktif.", "success");
+    } else {
+      showNotification("Tüm acente ekranları devre dışı bırakıldı.", "info");
+    }
+  } catch (err) {
+    console.error("Failed to toggle super admin show all agencies:", err);
+    showNotification("Super Admin ayarı güncellenirken bir hata oluştu.", "error");
+  }
+}
+
+window.handleToggleShowAllAgencies = handleToggleShowAllAgencies;
 
