@@ -1,3 +1,2 @@
 # Yenilikler (Bu dosyaya sadece kullanıcıyı ilgilendiren özellikleri yazın)
 
-- Program açılışında ve kullanıcı ayarlarından Sigorta Shop ANK GROUP seçildiğinde bilgilendirme uyarısı gösterilmektedir.
