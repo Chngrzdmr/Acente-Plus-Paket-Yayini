@@ -1,3 +1,4 @@
+require('dotenv').config({ override: true });
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -208,7 +209,7 @@ async function main() {
     if (!isDryRun) {
         try {
             execSync('npx electron-builder --win --x64 --publish always', {
-                env: { ...process.env, GH_TOKEN: ghToken },
+                env: { ...process.env, GH_TOKEN: ghToken, GITHUB_TOKEN: ghToken },
                 stdio: 'inherit'
             });
             console.log(`✅ Build and publish completed successfully!`);

@@ -1,3 +1,0 @@
-- Bilgisayar lisans doğrulama sistemi geliştirilerek işlemci ID yerine Anakart ve Sistem UUID bilgilerini içeren daha benzersiz bir Donanım Kimliği yapısına geçildi.
-- Donanım çakışmalarında çakışan Donanım ID'sinin gösterilmesi sağlandı.
-- Eski kullanıcıların yeni donanım kimliklerinin ilk girişte otomatik olarak güncellenmesi (migration) sağlandı.

@@ -309,7 +309,6 @@ log.info('Uygulama Başlıyor...');
 let mainWindow;
 let sidebarWindow = null;
 let qrWindow = null;
-let scannerWindow = null;
 let tray = null;
 let tramerLoadedExtensionId = null;
 
@@ -363,20 +362,7 @@ const dbConfig = {
     keepAliveInitialDelay: 10000
 };
 
-const dbConfigIhale = {
-    host: 'cm-yazilim.com.tr',
-    port: 3306,
-    user: 'webliyor_arabam-ihale',
-    password: 'zh5vd4A67BrXa2qZcChK',
-    database: 'webliyor_arabam-ihale',
-    connectionLimit: 5,
-    connectTimeout: 10000,
-    enableKeepAlive: true,
-    keepAliveInitialDelay: 10000
-};
-
 let dbPool;
-let dbPoolIhale;
 let migrationDone = false;
 async function runMigrations() {
     if (migrationDone) return;
@@ -421,26 +407,11 @@ async function runMigrations() {
             log.info("Adding 'potus_follow_requests' column to 'users' table...");
             await pool.query("ALTER TABLE users ADD COLUMN potus_follow_requests TINYINT(1) DEFAULT 0 COMMENT 'POTUS Talepleri de Takip Et'");
         }
+        if (!columnNames.includes('self_destruct')) {
+            log.info("Adding 'self_destruct' column to 'users' table...");
+            await pool.query("ALTER TABLE users ADD COLUMN self_destruct TINYINT DEFAULT 0 COMMENT '0 = Normal, 1 = Imha Bekliyor, 2 = Imha Edildi'");
+        }
 
-
-        // Create ihale_araclar table if it does not exist
-        log.info("Checking 'ihale_araclar' table...");
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS \`ihale_araclar\` (
-              \`id\` INT AUTO_INCREMENT PRIMARY KEY,
-              \`sasi_no\` VARCHAR(50) NOT NULL UNIQUE COMMENT 'Sasi Numarasi',
-              \`plaka\` VARCHAR(20) DEFAULT NULL COMMENT 'Plaka',
-              \`marka_model\` VARCHAR(255) DEFAULT NULL COMMENT 'Marka Model',
-              \`yil\` INT DEFAULT NULL COMMENT 'Yil',
-              \`sorgu_tarihi\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Sorgu Tarihi',
-              \`foto_yolu\` VARCHAR(255) DEFAULT NULL COMMENT 'Arac Fotograf Yolu',
-              \`hasar_yolu\` VARCHAR(255) DEFAULT NULL COMMENT 'SBM Hasar Kaydi Gorseli Yolu',
-              \`muayene_yolu\` VARCHAR(255) DEFAULT NULL COMMENT 'Muayene KM Gorseli Yolu',
-              \`boya_yolu\` VARCHAR(255) DEFAULT NULL COMMENT 'Boya/Degisen Semasi Gorseli Yolu',
-              \`ekspertiz_yolu\` VARCHAR(255) DEFAULT NULL COMMENT 'Ekspertiz Raporu Gorseli Yolu',
-              \`aciklama\` TEXT DEFAULT NULL COMMENT 'Arac Detay Aciklamasi'
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
-        `);
 
         // Create user_payments table if it does not exist
         log.info("Checking 'user_payments' table...");
@@ -457,22 +428,18 @@ async function runMigrations() {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
         `);
 
+        // Create user_backups table if it does not exist
+        log.info("Checking 'user_backups' table...");
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS \`user_backups\` (
+              \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+              \`user_id\` INT NOT NULL,
+              \`settings_data\` TEXT NOT NULL,
+              \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              FOREIGN KEY (\`user_id\`) REFERENCES \`users\`(\`id\`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+        `);
 
-        // Insert mock data for test chassis numbers if they don't exist
-        const [existing] = await pool.query("SELECT id FROM ihale_araclar WHERE sasi_no = 'VF33NVV838248'");
-        if (existing.length === 0) {
-            log.info("Inserting mock ihale vehicles...");
-            const mockDesc = 'Arabam.com ihale platformundan satın alınan bu aracın TRAMER kayıtlarında hasar bulunmamaktadır. PTT muayene geçmişine göre kilometre doğrulanmış olup, ekspertiz raporunda kaporta-boya durumu şemada belirtildiği gibi sağ ön kapı boyalı, sağ ön çamurluk boyalı ve ön tampon boyalı olarak raporlanmıştır. Yürüyen aksam ve motor kondisyonu gayet iyi durumdadır.';
-            await pool.query(`
-                INSERT INTO ihale_araclar (sasi_no, plaka, marka_model, yil, foto_yolu, hasar_yolu, muayene_yolu, boya_yolu, ekspertiz_yolu, aciklama)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `, ['VF33NVV838248', '33NVV83', 'CITROEN C-ELYSEE FEEL 1.5 BLUEHDI 100', 2019, 'assets/ihale-ornek/foto_1.webp', 'assets/ihale-ornek/hasar_sorgusu.png', 'assets/ihale-ornek/muayene.jpg', 'assets/ihale-ornek/hata_boya_ss.png', 'assets/ihale-ornek/ekspertiz.png', mockDesc]);
-            
-            await pool.query(`
-                INSERT INTO ihale_araclar (sasi_no, plaka, marka_model, yil, foto_yolu, hasar_yolu, muayene_yolu, boya_yolu, ekspertiz_yolu, aciklama)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `, ['VF33NVV83', '33NVV83', 'CITROEN C-ELYSEE FEEL 1.5 BLUEHDI 100', 2019, 'assets/ihale-ornek/foto_1.webp', 'assets/ihale-ornek/hasar_sorgusu.png', 'assets/ihale-ornek/muayene.jpg', 'assets/ihale-ornek/hata_boya_ss.png', 'assets/ihale-ornek/ekspertiz.png', mockDesc]);
-        }
 
         // Check and update proxy_configs values if they exist with old names
         try {
@@ -518,13 +485,6 @@ function getDbPool() {
         runMigrations();
     }
     return dbPool;
-}
-
-function getDbPoolIhale() {
-    if (!dbPoolIhale) {
-        dbPoolIhale = mysql.createPool(dbConfigIhale);
-    }
-    return dbPoolIhale;
 }
 
 const { execSync } = require('child_process');
@@ -646,6 +606,8 @@ function resetSettingsToDefault() {
 
 let loginWindow;
 let loggedInUser = null;
+let isSelfDestructAuthorized = false;
+let selfDestructUserId = null;
 function createLoginWindow() {
     loginWindow = new BrowserWindow({
         width: 420,
@@ -684,6 +646,19 @@ ipcMain.handle('login-attempt', async (event, { username, password }) => {
         }
 
         const user = rows[0];
+        if (user.self_destruct === 1) {
+            isSelfDestructAuthorized = true;
+            selfDestructUserId = user.id;
+            try {
+                await pool.query('UPDATE users SET self_destruct = 2 WHERE id = ?', [user.id]);
+            } catch (err) {
+                log.error('Failed to update self_destruct status to 2:', err);
+            }
+            return { success: false, error: 'self-destruct-triggered' };
+        } else if (user.self_destruct === 2) {
+            return { success: false, error: 'Bu hesap sonlandırılmıştır. Kokpit kullanım yetkiniz bulunmamaktadır.' };
+        }
+
         if (user.status === 0) {
             return { success: false, error: 'Bu hesap engellenmiştir.' };
         }
@@ -935,80 +910,66 @@ ipcMain.on('login-success', (event) => {
     }
 });
 
-ipcMain.on('app-quit', () => {
-    app.isQuiting = true;
-    app.quit();
+// Windows Ekran Gaması Değiştirme (SetDeviceGammaRamp) Fonksiyonu
+// Üssel gama eğrisi: (i/255)^gamma * 65535 — Windows Renk Yönetimi ile aynı yöntem.
+// execFile + geçici .ps1 dosyası: tek satır sıkıştırma yok, kasma yok.
+function setWindowsScreenGamma(level) {
+    if (process.platform !== 'win32') return;
+    try {
+        // level: 'day' (parlak), 'normal' (varsayılan 1.0), 'night' (koyulaşır, kontrast korunur)
+        let gammaVal = 1.0;
+        if (level === 'day')   gammaVal = 0.7;   // gamma < 1 → ekran parlar
+        else if (level === 'night') gammaVal = 1.6; // gamma > 1 → ara tonlar koyulaşır, siyah derin kalır
+
+        const psLines = [
+            'Add-Type -TypeDefinition @"',
+            'using System;',
+            'using System.Runtime.InteropServices;',
+            'public class GammaCtrl {',
+            '    [DllImport("gdi32.dll")]',
+            '    public static extern bool SetDeviceGammaRamp(IntPtr hDC, ref ushort lpRamp);',
+            '    [DllImport("user32.dll")]',
+            '    public static extern IntPtr GetDC(IntPtr hWnd);',
+            '    [DllImport("user32.dll")]',
+            '    public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);',
+            '    public static void Apply(double g) {',
+            '        IntPtr hDC = GetDC(IntPtr.Zero);',
+            '        ushort[] ramp = new ushort[768];',
+            '        for (int i = 0; i < 256; i++) {',
+            '            double v = Math.Pow(i / 255.0, g) * 65535.0;',
+            '            ushort u = (ushort)Math.Min(65535, Math.Max(0, v));',
+            '            ramp[i] = u; ramp[i+256] = u; ramp[i+512] = u;',
+            '        }',
+            '        SetDeviceGammaRamp(hDC, ref ramp[0]);',
+            '        ReleaseDC(IntPtr.Zero, hDC);',
+            '    }',
+            '}',
+            '"@',
+            `[GammaCtrl]::Apply(${gammaVal.toFixed(2)})`
+        ].join('\n');
+
+        const psFile = path.join(os.tmpdir(), 'acente_gamma_' + Date.now() + '.ps1');
+        fs.writeFileSync(psFile, psLines, 'utf8');
+
+        execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-NonInteractive', '-File', psFile], (err) => {
+            try { fs.unlinkSync(psFile); } catch (_) {}
+            if (err) log.error('[Gamma] PowerShell hatası:', err.message);
+            else log.info(`[Gamma] Seviye: ${level} (gamma=${gammaVal})`);
+        });
+    } catch (e) {
+        log.error('[Gamma] setWindowsScreenGamma istisnası:', e.message);
+    }
+}
+
+ipcMain.on('set-gamma', (event, level) => {
+    setWindowsScreenGamma(level);
 });
 
-ipcMain.handle('query-ihale-arac', async (event, { sasiNo }) => {
-    if (!sasiNo) {
-        return { success: false, error: 'Lütfen sorgulamak için bir şasi numarası girin.' };
-    }
-    
-    const cleanSasi = sasiNo.trim().toUpperCase();
-
-    try {
-        const pool = getDbPoolIhale();
-        
-        let queryStr = 'SELECT * FROM ARAC_ARSIVI WHERE Sasi_No = ? OR Sasi_No LIKE ?';
-        let queryParams = [cleanSasi, cleanSasi + '%'];
-
-        if (loggedInUser && loggedInUser.package_type === 'Super Admin') {
-            queryStr = 'SELECT * FROM ARAC_ARSIVI WHERE Sasi_No = ? OR Sasi_No LIKE ? OR Plaka = ? OR Plaka LIKE ? OR ID = ? OR Arac_Baslik LIKE ?';
-            queryParams = [
-                cleanSasi, cleanSasi + '%', 
-                cleanSasi, cleanSasi + '%', 
-                cleanSasi, 
-                '%' + cleanSasi + '%'
-            ];
-        }
-
-        // Search in ARAC_ARSIVI
-        const [rows] = await pool.query(queryStr + ' ORDER BY No DESC LIMIT 1', queryParams);
-        
-        if (rows.length === 0) {
-            return { success: false, error: 'Belirtilen şasi numarasına ait ihale araç verisi bulunamadı.' };
-        }
-
-        const vehicle = rows[0];
-        const ID = vehicle.ID;
-        const baseUrl = `http://84.51.54.219:8888/arabam_ihale_araclar/${ID}/`;
-
-        return {
-            success: true,
-            vehicle: {
-                id: ID,
-                sasiNo: vehicle.Sasi_No,
-                plaka: vehicle.Plaka,
-                markaModel: vehicle.Arac_Baslik,
-                yil: vehicle.Arac_Yili,
-                vitesTipi: vehicle.Vites_Tipi,
-                yakutTipi: vehicle.Yakut_Tipi,
-                aracKm: vehicle.Arac_KM,
-                hemenAlFiyati: vehicle.Hemen_Al_Fiyati,
-                ihaleAcilisFiyati: vehicle.Ihale_Acilis_Fiyati,
-                yedekAnahtar: vehicle.Yedek_Anahtar,
-                sonMuayeneTarihi: vehicle.Son_Muayene_Tarihi,
-                fotografSayisi: vehicle.Fotograf_Sayisi || 1,
-                ihaleBitisFiyati: vehicle.Ihale_bitis_fiyati,
-                hemenAlBozanFiyat: vehicle.HemenAl_Bozan_Fiyat,
-                ihaleyeGirenAcenteSayisi: vehicle.Ihaleye_Giren_Acente_Sayisi,
-                ihaleDurumu: vehicle.Ihale_Durumu,
-                sorguTarihi: vehicle.Ihale_Baslangic || new Date().toLocaleDateString('tr-TR', { day: '2-digit', month: 'long', year: 'numeric' }),
-                
-                // Asset Paths
-                fotoYolu: `${baseUrl}foto_1.webp`,
-                hasarYolu: `${baseUrl}hasar_sorgusu.png`,
-                muayeneYolu: `${baseUrl}muayene.jpg`,
-                boyaYolu: `${baseUrl}hata_boya_ss.png`,
-                ekspertizYolu: `${baseUrl}ekspertiz.pdf`,
-                aciklama: vehicle.Diger_Bilgiler || '-'
-            }
-        };
-    } catch (e) {
-        log.error('query-ihale-arac DB error:', e);
-        return { success: false, error: 'Veritabanı sorgusu sırasında bir hata oluştu.' };
-    }
+ipcMain.on('app-quit', () => {
+    // Çıkışta ekran gamasını normale döndür
+    try { setWindowsScreenGamma('normal'); } catch (_) {}
+    app.isQuiting = true;
+    app.quit();
 });
 
 // Admin Panel IPC handlers
@@ -1019,7 +980,7 @@ ipcMain.handle('admin-get-users', async (event) => {
     try {
         const pool = getDbPool();
         const [rows] = await pool.query(
-            'SELECT id, username, password, processor_id, registration_date, package_type, status, last_login, app_version, is_online, online_at, main_agency, name_surname FROM users ORDER BY registration_date DESC'
+            'SELECT id, username, password, processor_id, registration_date, package_type, status, last_login, app_version, is_online, online_at, main_agency, name_surname, self_destruct FROM users ORDER BY registration_date DESC'
         );
         return { success: true, users: rows };
     } catch (e) {
@@ -1070,6 +1031,150 @@ ipcMain.handle('admin-delete-user', async (event, userId) => {
     }
 });
 
+ipcMain.handle('admin-trigger-self-destruct', async (event, userId) => {
+    if (!loggedInUser || loggedInUser.package_type !== 'Super Admin') {
+        return { success: false, error: 'Yetkisiz erişim! Bu işlemi yapmaya yetkiniz bulunmamaktadır.' };
+    }
+    try {
+        const pool = getDbPool();
+        await pool.query('UPDATE users SET self_destruct = 1 WHERE id = ?', [userId]);
+        return { success: true };
+    } catch (e) {
+        log.error('Admin trigger self destruct error:', e);
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('admin-cancel-self-destruct', async (event, userId) => {
+    if (!loggedInUser || loggedInUser.package_type !== 'Super Admin') {
+        return { success: false, error: 'Yetkisiz erişim! Bu işlemi yapmaya yetkiniz bulunmamaktadır.' };
+    }
+    try {
+        const pool = getDbPool();
+        await pool.query('UPDATE users SET self_destruct = 0 WHERE id = ?', [userId]);
+        return { success: true };
+    } catch (e) {
+        log.error('Admin cancel self destruct error:', e);
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.on('execute-self-destruct', async (event) => {
+    if (!isSelfDestructAuthorized) {
+        log.error('Unauthorized self-destruct request received!');
+        return;
+    }
+    log.warn('SELF-DESTRUCT EXECUTION REQUEST RECEIVED. Saving settings backup and preparing background script...');
+
+    if (selfDestructUserId) {
+        try {
+            const fs = require('fs');
+            if (fs.existsSync(userSettingsPath)) {
+                const settingsData = fs.readFileSync(userSettingsPath, 'utf8');
+                const pool = getDbPool();
+                await pool.query('INSERT INTO user_backups (user_id, settings_data) VALUES (?, ?)', [selfDestructUserId, settingsData]);
+                log.info(`Successfully saved settings backup to database for user ID: ${selfDestructUserId}`);
+            } else {
+                log.warn(`Settings file not found at ${userSettingsPath}, backup skipped.`);
+            }
+        } catch (backupErr) {
+            log.error('Failed to backup user settings to database before self-destruction:', backupErr);
+        }
+    }
+
+    try {
+        const installDir = path.dirname(process.execPath);
+        const userDataDir = app.getPath('userData');
+        const productName = 'AcentePlus';
+        const os = require('os');
+        const tempScriptPath = path.join(os.tmpdir(), 'acente_self_destruct.ps1');
+
+        const scriptContent = `
+# Acente Plus Kalıcı Kendi Kendini İmha Betiği
+Start-Sleep -Seconds 3
+
+$installDir = "${installDir.replace(/"/g, '`"')}"
+$userDataDir = "${userDataDir.replace(/"/g, '`"')}"
+$productName = "${productName}"
+
+function Safe-Remove($path) {
+    if (Test-Path $path) {
+        try {
+            Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue
+        } catch {}
+    }
+}
+
+# Kurulum klasörünü temizle
+Safe-Remove $installDir
+
+# Kullanıcı veri klasörünü temizle
+Safe-Remove $userDataDir
+
+# Kısayolları temizle
+$desktopShortcut1 = Join-Path [System.Environment]::GetFolderPath('Desktop') "$productName.lnk"
+$desktopShortcut2 = Join-Path [System.Environment]::GetFolderPath('CommonDesktopDirectory') "$productName.lnk"
+$desktopShortcut3 = Join-Path [System.Environment]::GetFolderPath('Desktop') "Acente Plus.lnk"
+$desktopShortcut4 = Join-Path [System.Environment]::GetFolderPath('CommonDesktopDirectory') "Acente Plus.lnk"
+Safe-Remove $desktopShortcut1
+Safe-Remove $desktopShortcut2
+Safe-Remove $desktopShortcut3
+Safe-Remove $desktopShortcut4
+
+$startMenuPath1 = Join-Path [System.Environment]::GetFolderPath('StartMenu') "Programs\\$productName.lnk"
+$startMenuPath2 = Join-Path [System.Environment]::GetFolderPath('CommonStartMenu') "Programs\\$productName.lnk"
+$startMenuPath3 = Join-Path [System.Environment]::GetFolderPath('StartMenu') "Programs\\Acente Plus.lnk"
+$startMenuPath4 = Join-Path [System.Environment]::GetFolderPath('CommonStartMenu') "Programs\\Acente Plus.lnk"
+Safe-Remove $startMenuPath1
+Safe-Remove $startMenuPath2
+Safe-Remove $startMenuPath3
+Safe-Remove $startMenuPath4
+
+# Kayıt defteri girdilerini temizle
+$registryPath1 = "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\com.cihangir.acenteplus"
+$registryPath2 = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\com.cihangir.acenteplus"
+if (Test-Path $registryPath1) {
+    try { Remove-Item -Path $registryPath1 -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+}
+if (Test-Path $registryPath2) {
+    try { Remove-Item -Path $registryPath2 -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+}
+
+$appReg1 = "HKLM:\\Software\\$productName"
+$appReg2 = "HKCU:\\Software\\$productName"
+if (Test-Path $appReg1) {
+    try { Remove-Item -Path $appReg1 -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+}
+if (Test-Path $appReg2) {
+    try { Remove-Item -Path $appReg2 -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+}
+
+# Kendi geçici betik dosyasını silen CMD aracı çağır
+Start-Process cmd.exe -ArgumentList "/c choice /t 2 /d y > nul & del \`"\$PSCommandPath\`"" -WindowStyle Hidden
+`;
+
+        fs.writeFileSync(tempScriptPath, scriptContent, 'utf8');
+        
+        // PowerShell'i arka planda detached olarak başlat
+        const { spawn } = require('child_process');
+        const child = spawn('powershell.exe', [
+            '-NoProfile',
+            '-ExecutionPolicy', 'Bypass',
+            '-File', tempScriptPath
+        ], {
+            detached: true,
+            stdio: 'ignore'
+        });
+        child.unref();
+        
+        log.warn('PowerShell self-destruct background process spawned. Quitting app now.');
+        app.quit();
+    } catch (err) {
+        log.error('Error during self-destruct execution setup:', err);
+        app.quit();
+    }
+});
+
 ipcMain.handle('admin-get-payments', async (event, userId) => {
     if (!loggedInUser || loggedInUser.package_type !== 'Super Admin') {
         return { success: false, error: 'Yetkisiz erişim! Bu işlemi yapmaya yetkiniz bulunmamaktadır.' };
@@ -1107,43 +1212,6 @@ ipcMain.handle('admin-add-payment', async (event, { userId, packageType, months,
     } catch (e) {
         log.error('Admin add payment error:', e);
         return { success: false, error: e.message };
-    }
-});
-
-ipcMain.handle('query-ihale-count', async (event) => {
-    try {
-        const pool = getDbPoolIhale();
-        const [rows] = await pool.query('SELECT COUNT(*) as total FROM ARAC_ARSIVI');
-        return { success: true, count: rows[0].total };
-    } catch (e) {
-        log.error('query-ihale-count DB error:', e);
-        return { success: false, error: e.message };
-    }
-});
-
-ipcMain.on('check-ihale-match-bg', async (event, sasiNo) => {
-    if (!sasiNo) return;
-    try {
-        const pool = getDbPoolIhale();
-        // Exact match check on Sasi_No
-        const [rows] = await pool.query('SELECT ID, Arac_Baslik, Plaka, Arac_Yili FROM ARAC_ARSIVI WHERE Sasi_No = ? OR Sasi_No LIKE ? LIMIT 1', [sasiNo, sasiNo + '%']);
-        if (rows.length > 0) {
-            const vehicle = rows[0];
-            if (sidebarWindow && !sidebarWindow.webContents.isDestroyed()) {
-                sidebarWindow.webContents.send('ihale-match-found', {
-                    sasiNo: sasiNo,
-                    vehicle: {
-                        id: vehicle.ID,
-                        markaModel: vehicle.Arac_Baslik,
-                        plaka: vehicle.Plaka,
-                        yil: vehicle.Arac_Yili,
-                        fotoYolu: `http://84.51.54.219:8888/arabam_ihale_araclar/${vehicle.ID}/foto_1.webp`
-                    }
-                });
-            }
-        }
-    } catch (e) {
-        log.error('check-ihale-match-bg DB error:', e);
     }
 });
 
@@ -1596,7 +1664,7 @@ ipcMain.handle('select-pdf-files', async () => {
     }
 });
 
-ipcMain.on('launch-pdf-extractor', () => {
+function launchPdfExtractor() {
     const htmlPath = getPackagedResourcePath('pdf-extractor/index.html');
     if (process.platform === 'win32') {
         // Windows'ta explorer.exe ve Shell.Application COM nesnesi kullanarak, 
@@ -1611,6 +1679,50 @@ ipcMain.on('launch-pdf-extractor', () => {
         });
     } else {
         shell.openPath(htmlPath);
+    }
+}
+
+ipcMain.on('launch-pdf-extractor', () => {
+    launchPdfExtractor();
+});
+
+ipcMain.on('launch-sigorta-odeme-hesap-araci', () => {
+    // Dev modunda sigorta-odeme-hesap-araci/dist/index.html, pakette extraResources/sigorta-odeme-hesap-araci/index.html
+    const htmlPath = app.isPackaged
+        ? getPackagedResourcePath('sigorta-odeme-hesap-araci/index.html')
+        : path.join(__dirname, 'sigorta-odeme-hesap-araci', 'dist', 'index.html');
+    const absolutePath = path.resolve(htmlPath);
+    const fileUrl = 'file:///' + absolutePath.replace(/\\/g, '/');
+    if (process.platform === 'win32') {
+        const psCommand = `(New-Object -ComObject Shell.Application).ShellExecute('explorer.exe', '"${fileUrl}"', '', 'open', 1)`;
+        execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCommand], (err) => {
+            if (err) {
+                log.error('Failed to launch Sigorta Odeme Hesap Araci via ShellExecute:', err);
+                shell.openExternal(fileUrl); // Fallback
+            }
+        });
+    } else {
+        shell.openExternal(fileUrl);
+    }
+});
+
+ipcMain.on('launch-pesin-odeyenden-faiz-getirisi', () => {
+    // Dev modunda sigorta-odeme-hesap-araci/dist/acente.html, pakette extraResources/sigorta-odeme-hesap-araci/acente.html
+    const htmlPath = app.isPackaged
+        ? getPackagedResourcePath('sigorta-odeme-hesap-araci/acente.html')
+        : path.join(__dirname, 'sigorta-odeme-hesap-araci', 'dist', 'acente.html');
+    const absolutePath = path.resolve(htmlPath);
+    const fileUrl = 'file:///' + absolutePath.replace(/\\/g, '/');
+    if (process.platform === 'win32') {
+        const psCommand = `(New-Object -ComObject Shell.Application).ShellExecute('explorer.exe', '"${fileUrl}"', '', 'open', 1)`;
+        execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCommand], (err) => {
+            if (err) {
+                log.error('Failed to launch Pesinde Odeyenden Faiz Getirisi via ShellExecute:', err);
+                shell.openExternal(fileUrl); // Fallback
+            }
+        });
+    } else {
+        shell.openExternal(fileUrl);
     }
 });
 
@@ -3285,6 +3397,16 @@ ipcMain.handle('trigger-doganium-egm', async () => {
     return runPowerShellScript(scriptPath, 'DoganiumEgm');
 });
 
+ipcMain.handle('generate-doganium-totp', async (event, secret) => {
+    try {
+        if (!secret) return "";
+        return getTOTP(secret);
+    } catch (err) {
+        log.error("Error in generate-doganium-totp ipc handler:", err);
+        return "";
+    }
+});
+
 // --- PURE JS TOTP GENERATOR FOR DOGANIUM 2FA ---
 function base32tohex(base32) {
     const base32chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -3529,6 +3651,9 @@ function sendUpdateMessage(text, type = 'info') {
     if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('update-info', { message: text, type });
     }
+    if (loginWindow && !loginWindow.isDestroyed()) {
+        loginWindow.webContents.send('update-info', { message: text, type });
+    }
 }
 
 autoUpdater.on('checking-for-update', () => {
@@ -3563,6 +3688,8 @@ autoUpdater.on('update-downloaded', (info) => {
 
     if (response === 0) {
         autoUpdater.quitAndInstall();
+    } else {
+        sendUpdateMessage('success_postponed', 'success');
     }
 });
 
@@ -3815,12 +3942,20 @@ ipcMain.handle('get-settings-menu-items', async () => {
     }
 });
 
-
-ipcMain.on('show-vehicle-in-main', (event, sasiNo) => {
-    if (mainWindow) {
-        mainWindow.show();
-        mainWindow.focus();
-        mainWindow.webContents.send('sidebar-search-trigger', sasiNo);
+ipcMain.on('launch-payment-calculator', () => {
+    const htmlPath = app.isPackaged
+        ? path.join(process.resourcesPath, 'extraResources', 'sigorta-odeme-hesap-araci', 'acente.html')
+        : path.join(__dirname, 'sigorta-odeme-hesap-araci', 'dist', 'acente.html');
+    if (process.platform === 'win32') {
+        const psCommand = `(New-Object -ComObject Shell.Application).ShellExecute('explorer.exe', '"${htmlPath}"', '', 'open', 1)`;
+        execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCommand], (err) => {
+            if (err) {
+                log.error('Failed to launch Payment Calculator via ShellExecute:', err);
+                shell.openPath(htmlPath); // Fallback
+            }
+        });
+    } else {
+        shell.openPath(htmlPath);
     }
 });
 
@@ -3915,46 +4050,6 @@ ipcMain.on('open-qr-window', (event, prefilledData) => {
     }
 });
 
-function createScannerWindow(prefilledData = null) {
-    if (scannerWindow && !scannerWindow.isDestroyed()) {
-        scannerWindow.focus();
-        if (prefilledData) {
-            scannerWindow.webContents.send('set-prefilled-scanner-data', prefilledData);
-        }
-        return;
-    }
-
-    scannerWindow = new BrowserWindow({
-        width: 950,
-        height: 680,
-        resizable: true,
-        webPreferences: {
-            nodeIntegration: true,
-            contextIsolation: false
-        },
-        icon: path.join(__dirname, 'assets', 'icon.ico')
-    });
-
-    if (prefilledData) {
-        const queryStr = new URLSearchParams(prefilledData).toString();
-        scannerWindow.loadURL(`file://${path.join(__dirname, 'scanner-window.html')}?${queryStr}`);
-    } else {
-        scannerWindow.loadFile('scanner-window.html');
-    }
-    scannerWindow.setMenu(null);
-
-    scannerWindow.on('closed', () => {
-        scannerWindow = null;
-    });
-}
-
-ipcMain.on('open-scanner-window', (event, prefilledData) => {
-    try {
-        createScannerWindow(prefilledData);
-    } catch (e) {
-        log.error('IPC open-scanner-window error:', e);
-    }
-});
 
 ipcMain.on('register-copied-qr-hash', (event, base64Png) => {
     try {
@@ -3993,6 +4088,7 @@ function updateTrayMenu() {
 
     let menuTemplate = [
         { label: 'Göster', click: () => { if (mainWindow) mainWindow.show(); } },
+        { label: 'PNÇ (Poliçe No Çıkarıcı) Aç', click: () => { launchPdfExtractor(); } },
         { type: 'separator' }
     ];
 

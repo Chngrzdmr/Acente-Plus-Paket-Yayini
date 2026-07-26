@@ -158,10 +158,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 3. Initialize PDF dropzone & search
     initPdfFeatures();
-    initSearchFeatures();
-    
-    // 4. Start clipboard monitoring
-    startClipboardMonitoring();
+
 
     // 5. Load agency-based buttons visibility
     await updateAgencyElements();
@@ -283,10 +280,6 @@ async function toggleFlyoutPanel(panelId, btnElement) {
             await renderLogoMenu();
         }
 
-        if (panelId === 'panel-search') {
-            const btn = document.getElementById('btn-nav-search');
-            if (btn) btn.classList.remove('ihale-match-glow');
-        }
         
         // Open the target panel
         activePanel = panelId;
@@ -664,120 +657,6 @@ function clearPdfFiles() {
 
 // ──────────────────────────────────────────────────────────────────────────────────
 // ── Vehicle Query Logic ───────────────────────────────────────────────────────────
-// ──────────────────────────────────────────────────────────────────────────────────
-let lastQueryResultSasi = '';
-
-function initSearchFeatures() {
-    const runBtn = document.getElementById('btn-run-query');
-    const input = document.getElementById('query-sasi-input');
-    const showInMainBtn = document.getElementById('btn-show-in-main');
-    
-    runBtn.addEventListener('click', () => {
-        runVehicleQuery(input.value.trim());
-    });
-    
-    input.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-            runVehicleQuery(input.value.trim());
-        }
-    });
-
-    showInMainBtn.addEventListener('click', () => {
-        if (lastQueryResultSasi) {
-            ipcRenderer.send('show-vehicle-in-main', lastQueryResultSasi);
-            if (!isCollapsed) {
-                toggleCollapse();
-            }
-            const badge = document.getElementById('sidebar-car-badge');
-            if (badge) badge.style.display = 'none';
-        }
-    });
-
-    // Clipboard query button
-    document.getElementById('btn-query-clipboard').addEventListener('click', () => {
-        const clipText = clipboard.readText().trim();
-        input.value = clipText;
-        document.getElementById('clipboard-detect-card').style.display = 'none';
-        runVehicleQuery(clipText);
-    });
-}
-
-async function runVehicleQuery(sasiNo) {
-    const loader = document.getElementById('sidebar-search-loading');
-    const resultCard = document.getElementById('sidebar-search-result');
-    const errAlert = document.getElementById('sidebar-search-error');
-    
-    if (!sasiNo) return;
-    
-    loader.style.display = 'block';
-    resultCard.style.display = 'none';
-    errAlert.style.display = 'none';
-    
-    try {
-        const res = await ipcRenderer.invoke('query-ihale-arac', { sasiNo });
-        loader.style.display = 'none';
-        
-        if (res && res.success) {
-            const v = res.vehicle;
-            lastQueryResultSasi = v.sasiNo;
-            
-            document.getElementById('res-title').textContent = v.markaModel || '';
-            document.getElementById('res-plaka').textContent = v.plaka || '—';
-            document.getElementById('res-yil').textContent = v.yil || '—';
-            document.getElementById('res-sasi').textContent = v.sasiNo || '—';
-            
-            // Image source
-            const imgEl = document.getElementById('res-img');
-            imgEl.src = v.fotoYolu || 'assets/ihale-ornek/foto_1.webp';
-            
-            resultCard.style.display = 'block';
-        } else {
-            errAlert.textContent = res.error || 'Araç bulunamadı.';
-            errAlert.style.display = 'block';
-        }
-    } catch (e) {
-        loader.style.display = 'none';
-        errAlert.textContent = 'Arama hatası: ' + e.message;
-        errAlert.style.display = 'block';
-    }
-}
-
-// ──────────────────────────────────────────────────────────────────────────────────
-// ── Clipboard Monitor (Auto-detect 17-character chassis no) ──────────────────────
-// ──────────────────────────────────────────────────────────────────────────────────
-function startClipboardMonitoring() {
-    if (clipboardTimer) clearInterval(clipboardTimer);
-    
-    let lastClip = '';
-    
-    clipboardTimer = setInterval(() => {
-        try {
-            const text = clipboard.readText().trim();
-            if (text === lastClip) return;
-            lastClip = text;
-            
-            // Chassis number regex (17 characters alphanumeric, ignoring I, O, Q standardly but let's be soft)
-            const chassisRegex = /^[A-HJ-NPR-Z0-9]{17}$/i;
-            const isChassis = chassisRegex.test(text);
-            
-            const clipCard = document.getElementById('clipboard-detect-card');
-            if (clipCard) {
-                if (isChassis) {
-                    clipCard.style.display = 'block';
-                    // Auto fade out after 8 seconds to prevent annoyance
-                    clearTimeout(clipCard._fadeTimer);
-                    clipCard._fadeTimer = setTimeout(() => {
-                        clipCard.style.display = 'none';
-                    }, 8000);
-                } else {
-                    clipCard.style.display = 'none';
-                }
-            }
-        } catch (err) {
-            console.error('Clipboard check error:', err);
-        }
-    }, 2000);
-}
 
 async function renderLogoMenu() {
     const container = document.getElementById('logo-menu-items');
@@ -832,12 +711,12 @@ async function renderLogoMenu() {
         </button>
     `;
 
-    // 4. İhale Araçları (Always)
+    // 4. Ödeme Hesap Aracı (Always)
     html += `
-        <button class="tramer-panel-btn tramer-panel-btn-secondary" data-view="ihale-araclar">
-            <i class="fa-solid fa-car"></i>
-            <span>İhale Araçları</span>
-            <small>Hasar sorgulama ve detaylar</small>
+        <button class="tramer-panel-btn tramer-panel-btn-secondary" onclick="ipcRenderer.send('launch-payment-calculator')">
+            <i class="fa-solid fa-calculator text-info"></i>
+            <span>Ödeme Hesap Aracı</span>
+            <small>Sigorta komisyon ve ödeme hesaplama</small>
         </button>
     `;
 
@@ -897,83 +776,6 @@ async function renderLogoMenu() {
         });
     });
 }
-
-function playBlinkSound() {
-    try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext) return;
-        const ctx = new AudioContext();
-        const now = ctx.currentTime;
-        
-        // Polite double chime beep
-        const osc1 = ctx.createOscillator();
-        const gain1 = ctx.createGain();
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(587.33, now); // D5
-        gain1.gain.setValueAtTime(0, now);
-        gain1.gain.linearRampToValueAtTime(0.12, now + 0.02);
-        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc1.connect(gain1);
-        gain1.connect(ctx.destination);
-        osc1.start(now);
-        osc1.stop(now + 0.16);
-        
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(880, now + 0.08); // A5
-        gain2.gain.setValueAtTime(0, now + 0.08);
-        gain2.gain.linearRampToValueAtTime(0.12, now + 0.10);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-        osc2.connect(gain2);
-        gain2.connect(ctx.destination);
-        osc2.start(now + 0.08);
-        osc2.stop(now + 0.26);
-    } catch (err) {
-        console.error("Audio synthesis failed:", err);
-    }
-}
-
-ipcRenderer.on('ihale-match-found', (event, { sasiNo, vehicle }) => {
-    // 1. Show the green badge
-    const badge = document.getElementById('sidebar-car-badge');
-    if (badge) badge.style.display = 'block';
-
-    // Ayrıca arama paneli aktif değilse arama butonuna yeşil parlama efekti ekle
-    if (activePanel !== 'panel-search') {
-        const searchBtn = document.getElementById('btn-nav-search');
-        if (searchBtn) searchBtn.classList.add('ihale-match-glow');
-    }
-    
-    // 2. Play the synthesized blink sound
-    playBlinkSound();
-    
-    // 3. Preload the matched vehicle in the sidebar search input and result panel
-    const input = document.getElementById('query-sasi-input');
-    if (input) input.value = sasiNo;
-    
-    // Populate results panel
-    lastQueryResultSasi = vehicle.sasiNo || sasiNo;
-    const resTitle = document.getElementById('res-title');
-    if (resTitle) resTitle.textContent = vehicle.markaModel || '';
-    const resPlaka = document.getElementById('res-plaka');
-    if (resPlaka) resPlaka.textContent = vehicle.plaka || '—';
-    const resYil = document.getElementById('res-yil');
-    if (resYil) resYil.textContent = vehicle.yil || '—';
-    const resSasi = document.getElementById('res-sasi');
-    if (resSasi) resSasi.textContent = vehicle.sasiNo || sasiNo;
-    
-    const imgEl = document.getElementById('res-img');
-    if (imgEl) {
-        imgEl.src = vehicle.fotoYolu || '';
-    }
-    
-    const resultCard = document.getElementById('sidebar-search-result');
-    if (resultCard) resultCard.style.display = 'block';
-    
-    const errAlert = document.getElementById('sidebar-search-error');
-    if (errAlert) errAlert.style.display = 'none';
-});
 
 function applyThemeColor(settings) {
     const main = settings.accentColor || "#4f46e5";

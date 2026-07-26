@@ -46,12 +46,8 @@
                         title="Potus'tan Platform Sorgula" style="display: none;">
                         <i class="fa-solid fa-wand-sparkles text-primary"></i>
                     </button>
-                    <button class="icon-btn position-relative" id="btn-nav-search" title="Şasi &amp; Plaka Sorgu"
-                        data-target="panel-search">
-                        <i class="fa-solid fa-car text-warning"></i>
-                        <span id="sidebar-car-badge"
-                            class="position-absolute top-0 start-100 translate-middle p-1 bg-success border border-light rounded-circle"
-                            style="display: none; width: 8px; height: 8px; margin-top: 4px; margin-left: -4px;"></span>
+                    <button class="icon-btn" id="btn-nav-calculator" title="Ödeme Hesap Aracı" onclick="window.appAPI.send('launch-payment-calculator')">
+                        <i class="fa-solid fa-calculator text-info"></i>
                     </button>
                     <button class="icon-btn" id="btn-nav-pdf" title="Hızlı PDF Birleştirme" data-target="panel-pdf">
                         <i class="fa-solid fa-file-pdf text-danger"></i>
@@ -80,60 +76,7 @@
                     </div>
                 </div>
 
-                <!-- PANEL: Search (Şasi / Plaka Sorgu) -->
-                <div class="panel-section" id="panel-search">
-                    <div class="section-header">
-                        <h6><i class="fa-solid fa-car text-warning me-2"></i>Araç Sorgula</h6>
-                        <button class="panel-close-btn">&times;</button>
-                    </div>
-                    <div class="section-body">
-                        <!-- Clipboard detect overlay -->
-                        <div id="clipboard-detect-card" class="mb-3" style="display: none;">
-                            <div class="alert alert-warning p-2 m-0 d-flex justify-content-between align-items-center"
-                                style="font-size: 0.8rem;">
-                                <span><i class="fa-solid fa-copy me-1"></i> Panoda şasi var!</span>
-                                <button class="btn btn-warning btn-xs fw-bold px-2 py-0" id="btn-query-clipboard"
-                                    style="font-size: 0.75rem;">Sorgula</button>
-                            </div>
-                        </div>
 
-                        <div class="input-group mb-2">
-                            <input type="text" id="query-sasi-input"
-                                class="form-control form-control-sm bg-dark text-white border-secondary"
-                                placeholder="Şasi No veya Plaka...">
-                            <button class="btn btn-warning btn-sm" id="btn-run-query"><i
-                                    class="fa-solid fa-search"></i></button>
-                        </div>
-
-                        <!-- Search results -->
-                        <div id="sidebar-search-loading" class="text-center py-3" style="display: none;">
-                            <div class="spinner-border spinner-border-sm text-warning" role="status"></div>
-                            <span class="ms-2 text-white-50" style="font-size: 0.8rem;">Aranıyor...</span>
-                        </div>
-
-                        <div id="sidebar-search-result" style="display: none;">
-                            <div class="result-card p-2 rounded mb-2">
-                                <img id="res-img" src="" class="img-fluid rounded mb-2 border border-secondary"
-                                    alt="Araç Görseli" style="max-height: 80px; object-fit: cover; width: 100%;">
-                                <div class="fw-bold text-white small" id="res-title">—</div>
-                                <div class="text-white-50" style="font-size: 0.75rem;">
-                                    Plaka: <span class="text-white" id="res-plaka">—</span><br>
-                                    Yıl: <span class="text-white" id="res-yil">—</span><br>
-                                    Şasi: <span class="text-white" id="res-sasi"
-                                        style="font-family: monospace;">—</span>
-                                </div>
-                                <button class="btn btn-warning btn-sm w-100 mt-2 fw-bold" id="btn-show-in-main"
-                                    style="font-size: 0.75rem;">
-                                    <i class="fa-solid fa-expand me-1"></i>Ana Ekranda Detaylı Göster
-                                </button>
-                            </div>
-                        </div>
-                        <div id="sidebar-search-error" class="alert alert-danger p-2"
-                            style="display: none; font-size: 0.8rem;">
-                            Araç bulunamadı.
-                        </div>
-                    </div>
-                </div>
 
                 <!-- PANEL: PDF (PDF Birleştirme) -->
                 <div class="panel-section" id="panel-pdf">

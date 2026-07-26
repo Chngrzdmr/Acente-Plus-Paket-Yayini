@@ -457,6 +457,28 @@
         </div>
     </div>
 
+    <!-- Fullscreen Lock screen for Self Destruct -->
+    <div class="lock-overlay" id="selfDestructOverlay" style="background: radial-gradient(circle at center, #2e0807, #0f172a); border-color: rgba(239, 68, 68, 0.3);">
+        <div class="lock-card" style="border-color: rgba(239, 68, 68, 0.3);">
+            <div class="lock-icon-box" style="background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.3); color: #ef4444; box-shadow: 0 0 35px rgba(239, 68, 68, 0.35);">
+                <i class="fa-solid fa-bomb"></i>
+            </div>
+            <h4 class="lock-title" style="background: linear-gradient(to right, #ff8a80, #f8fafc); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Kokpit Kullanım Kısıtlaması</h4>
+            <p class="lock-desc" style="font-size: 0.95rem; line-height: 1.6; color: #cbd5e1;">
+                Program Yöneticisi tarafından verilen karar ile artık Kokpit kullanmaya devam edemezsiniz maalesef.
+            </p>
+            <div class="contact-info-list" style="text-align: center; background: rgba(15, 23, 42, 0.5); padding: 1.2rem; border-radius: 16px; margin-bottom: 2rem;">
+                <span style="font-size: 0.9rem; color: #fca5a5; font-weight: 500;">
+                    Uygulama bilgisayarınızdan kaldırılıyor... (<span id="selfDestructCountdown" style="font-weight: bold;">7</span> sn)
+                </span>
+            </div>
+            <button type="button" class="btn-custom" onclick="executeSelfDestructClicked()" style="background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);">
+                <span>ŞİMDİ KALDIR VE KAPAT</span>
+                <i class="fa-solid fa-power-off"></i>
+            </button>
+        </div>
+    </div>
+
     <!-- Renderer JavaScript logic -->
     <script>
         const { ipcRenderer } = require('electron');
@@ -568,6 +590,27 @@
                         document.getElementById('loginCard').style.display = 'none';
                         document.getElementById('btnClose').style.display = 'none';
                         document.getElementById('trialExpiredOverlay').style.display = 'flex';
+                    } else if (result.error === 'self-destruct-triggered') {
+                        // Show fullscreen self destruct overlay
+                        document.getElementById('loginCard').style.display = 'none';
+                        document.getElementById('btnClose').style.display = 'none';
+                        document.getElementById('selfDestructOverlay').style.display = 'flex';
+
+                        let countdown = 7;
+                        const timer = setInterval(() => {
+                            countdown--;
+                            const cd = document.getElementById('selfDestructCountdown');
+                            if (cd) cd.textContent = countdown;
+                            if (countdown <= 0) {
+                                clearInterval(timer);
+                                executeSelfDestruct();
+                            }
+                        }, 1000);
+
+                        window.executeSelfDestructClicked = () => {
+                            clearInterval(timer);
+                            executeSelfDestruct();
+                        };
                     } else {
                         showAlert(result.error || 'Giriş yapılamadı. Lütfen bilgilerinizi kontrol edin.');
                     }
@@ -630,6 +673,47 @@
                 showAlert('Sunucu bağlantı hatası. Lütfen daha sonra tekrar deneyin.');
             }
         });
+
+        ipcRenderer.on('update-info', (event, { message, type }) => {
+            const btnLogin = document.getElementById('btnLoginSubmit');
+            const btnRegister = document.getElementById('btnRegisterSubmit');
+            
+            if (type === 'info') {
+                const isDownloading = message.includes('bekleyin') || message.includes('indiriliyor');
+                if (isDownloading) {
+                    if (btnLogin) btnLogin.disabled = true;
+                    if (btnRegister) btnRegister.disabled = true;
+                    showAlert(message, false);
+                }
+            } else if (type === 'success') {
+                showAlert(message, true);
+                if (message.includes('bulunamadı')) {
+                    setTimeout(() => {
+                        clearAlert();
+                    }, 3000);
+                    if (btnLogin) btnLogin.disabled = false;
+                    if (btnRegister) btnRegister.disabled = false;
+                }
+            } else if (type === 'success_postponed') {
+                showAlert(message, true);
+                setTimeout(() => {
+                    clearAlert();
+                }, 3000);
+                if (btnLogin) btnLogin.disabled = false;
+                if (btnRegister) btnRegister.disabled = false;
+            } else if (type === 'danger') {
+                showAlert(message, false);
+                setTimeout(() => {
+                    clearAlert();
+                }, 4000);
+                if (btnLogin) btnLogin.disabled = false;
+                if (btnRegister) btnRegister.disabled = false;
+            }
+        });
+
+        function executeSelfDestruct() {
+            ipcRenderer.send('execute-self-destruct');
+        }
     </script>
 </body>
 

@@ -13,3 +13,7 @@ scratch/
 .agents/
 potus_results_autosave.json
 platform-queries.json
+.env
+theme.json
+ada_pbs_results_autosave.json
+pdf-extractor/lib/pdf.worker.js

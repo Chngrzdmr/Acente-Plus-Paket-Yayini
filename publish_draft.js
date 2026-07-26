@@ -1,3 +1,4 @@
+require('dotenv').config({ override: true });
 const https = require('https');
 
 const ghToken = process.env.GH_TOKEN;

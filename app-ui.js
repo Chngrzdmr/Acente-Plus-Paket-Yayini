@@ -7710,6 +7710,45 @@ function togglePasswordVisibility(inputId, btn) {
   }
 }
 
+function copyInputContent(inputId, fieldName) {
+  const input = document.getElementById(inputId);
+  if (!input || !input.value.trim()) {
+    showNotification(`Kopyalanacak ${fieldName} bilgisi bulunamadı.`, 'warning');
+    return;
+  }
+  navigator.clipboard.writeText(input.value.trim()).then(() => {
+    showNotification(`${fieldName} panoya kopyalandı.`, 'success');
+  }).catch(err => {
+    console.error("Kopyalama hatası:", err);
+    showNotification("Kopyalama başarısız oldu.", "danger");
+  });
+}
+
+async function copyGenerated2FACode(inputId, fieldName) {
+  const input = document.getElementById(inputId);
+  if (!input || !input.value.trim()) {
+    showNotification(`2FA kodu üretilebilmesi için ${fieldName} Secret Key girilmelidir.`, 'warning');
+    return;
+  }
+  try {
+    const secret = input.value.trim();
+    const totpCode = await ipcRenderer.invoke('generate-doganium-totp', secret);
+    if (!totpCode) {
+      showNotification("Geçersiz Secret Key veya kod üretilemedi.", "danger");
+      return;
+    }
+    navigator.clipboard.writeText(totpCode).then(() => {
+      showNotification(`${fieldName} kodu panoya kopyalandı: ${totpCode}`, 'success');
+    }).catch(err => {
+      console.error("Kopyalama hatası:", err);
+      showNotification("Kopyalama başarısız oldu.", "danger");
+    });
+  } catch (err) {
+    console.error("2FA üretme hatası:", err);
+    showNotification("2FA kodu üretilirken hata oluştu.", "danger");
+  }
+}
+
 async function selectDoganiumExe() {
   try {
     const file = await ipcRenderer.invoke('select-exe-file');
@@ -7767,6 +7806,8 @@ window.startQuickAppStatusCheck = startQuickAppStatusCheck;
 window.toggleDoganiumSecondAccount = toggleDoganiumSecondAccount;
 window.togglePotusSecondAccount = togglePotusSecondAccount;
 window.togglePasswordVisibility = togglePasswordVisibility;
+window.copyInputContent = copyInputContent;
+window.copyGenerated2FACode = copyGenerated2FACode;
 window.wizSkipQuickAppStep = wizSkipQuickAppStep;
 window.selectDoganiumExe = selectDoganiumExe;
 window.selectPotusExe = selectPotusExe;

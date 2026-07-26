@@ -95,6 +95,9 @@ ipcRenderer.on("go-to-scanner", (event, data) => {
     document.getElementById("scanner-seri").value = seriVal;
     document.getElementById("scanner-tcvkn").value = tcvknVal;
 
+    // Aktar butonunu güncelle ve göster
+    updateScannerTransferButton();
+
     let imgData = null;
     if (data.base64Png) {
       imgData = 'data:image/png;base64,' + data.base64Png;
@@ -109,11 +112,11 @@ ipcRenderer.on("go-to-scanner", (event, data) => {
     if (imgData) {
       loadScannerImage(imgData);
     } else {
-      alert("Hata: Görsel verisi bulunamadı!");
+      showNotification("Hata: Görsel verisi bulunamadı!", "error");
       if (typeof lastProcessedQR !== 'undefined') lastProcessedQR = null;
     }
   } catch (err) {
-    alert("go-to-scanner hatası: " + err.message + "\n" + err.stack);
+    showNotification("go-to-scanner hatası: " + err.message, "error");
     console.error("go-to-scanner listener hatası:", err);
     if (typeof lastProcessedQR !== 'undefined') lastProcessedQR = null;
   }
@@ -128,6 +131,9 @@ ipcRenderer.on("load-generic-document", (event, data) => {
     document.getElementById("scanner-plaka").value = '';
     document.getElementById("scanner-seri").value = '';
     document.getElementById("scanner-tcvkn").value = '';
+
+    // Aktar butonunu gizle
+    updateScannerTransferButton();
 
     let imgData = null;
     if (data.base64Png) {
@@ -161,12 +167,12 @@ function loadScannerImage(base64) {
         drawScannerUI();
         processPerspective();
       } catch (onloadErr) {
-        alert("Görsel işleme hatası: " + onloadErr.message + "\n" + onloadErr.stack);
+        showNotification("Görsel işleme hatası: " + onloadErr.message, "error");
         if (typeof lastProcessedQR !== 'undefined') lastProcessedQR = null;
       }
     };
   } catch (err) {
-    alert("loadScannerImage hatası: " + err.message + "\n" + err.stack);
+    showNotification("loadScannerImage hatası: " + err.message, "error");
     if (typeof lastProcessedQR !== 'undefined') lastProcessedQR = null;
   }
 }
@@ -192,6 +198,9 @@ function clearScanner() {
     scannerCorners = [];
     outputRotation = 0; // Döndürme açısını sıfırla
     if (typeof lastProcessedQR !== 'undefined') lastProcessedQR = null;
+
+    // Aktar butonunu gizle
+    updateScannerTransferButton();
 }
 
 // Köşe Yakalama (Verdiğin kodun optimize hali)
@@ -746,5 +755,77 @@ function scannerCopySeri(mode) {
     setTimeout(() => { input.style.background = origBg; }, 1500);
   });
 }
+
+// ── Veri Aktarma (Doğanium & Potus Otomasyonu) ──────────────────────────────
+async function updateScannerTransferButton() {
+  try {
+    const transferBtn = document.getElementById("scanner-aktar-btn");
+    const transferText = document.getElementById("scanner-aktar-btn-text");
+    if (!transferBtn) return;
+
+    const isRuhsat = document.getElementById("scanner-view").dataset.isRuhsat !== "false";
+    if (!isRuhsat) {
+      transferBtn.style.display = "none";
+      return;
+    }
+
+    const settings = await ipcRenderer.invoke("get-user-settings").catch(() => ({}));
+    const agency = settings.mainAgency || "";
+    const isShop = agency.includes("Sigorta Shop");
+    const appName = isShop ? "Potus'a" : "Doğanium'a";
+
+    if (transferText) {
+      transferText.innerText = `${appName} Aktar`;
+    }
+    transferBtn.style.display = "block";
+  } catch (err) {
+    console.error("updateScannerTransferButton error:", err);
+  }
+}
+
+async function scannerTransferData() {
+  const plakaVal = (document.getElementById('scanner-plaka').value || '').trim();
+  const seriVal  = (document.getElementById('scanner-seri').value || '').trim();
+  const tcVal    = (document.getElementById('scanner-tcvkn').value || '').trim();
+
+  if (!plakaVal && !seriVal && !tcVal) {
+    showNotification("Aktarılacak bilgi bulunamadı. Lütfen alanları kontrol edin.", "warning");
+    return;
+  }
+
+  const transferBtn = document.getElementById("scanner-aktar-btn");
+  if (transferBtn) transferBtn.disabled = true;
+
+  try {
+    const settings = await ipcRenderer.invoke("get-user-settings").catch(() => ({}));
+    const agency = settings.mainAgency || "";
+    const isShop = agency.includes("Sigorta Shop");
+    const appName = isShop ? "Potus" : "Doğanium";
+    const channel = isShop ? "transfer-to-potus" : "transfer-to-doganium";
+
+    showNotification(`${appName} ekranına aktarılıyor, lütfen bekleyin...`, "info");
+
+    const result = await ipcRenderer.invoke(channel, {
+      plaka: plakaVal,
+      seri: seriVal,
+      tc: tcVal
+    });
+
+    if (result && result.success) {
+      showNotification(`✓ Veriler başarıyla ${appName} ekranına aktarıldı.`, "success");
+    } else {
+      showNotification(`✗ Aktarım Başarısız: ${result ? result.error : 'Bilinmeyen hata'}`, "error");
+    }
+  } catch (err) {
+    showNotification(`✗ Aktarım Hatası: ${err.message}`, "error");
+    console.error("scannerTransferData error:", err);
+  } finally {
+    if (transferBtn) transferBtn.disabled = false;
+  }
+}
+
+// İlk yüklemede buton durumunu kontrol et
+updateScannerTransferButton();
+
 
 

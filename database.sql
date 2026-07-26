@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `app_version` VARCHAR(20) DEFAULT NULL COMMENT 'Son girişteki program versiyonu',
   `is_online` TINYINT(1) DEFAULT 0 COMMENT '1 = Program açık, 0 = Kapalı',
   `online_at` TIMESTAMP NULL DEFAULT NULL COMMENT 'Son online görünme zamanı',
-  `main_agency` VARCHAR(100) DEFAULT NULL COMMENT 'Kullanıcının seçtiği Ana Acente'
+  `main_agency` VARCHAR(100) DEFAULT NULL COMMENT 'Kullanıcının seçtiği Ana Acente',
+  `self_destruct` TINYINT DEFAULT 0 COMMENT '0 = Normal, 1 = İmha Bekliyor, 2 = İmha Edildi'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
 
 -- ALTER (mevcut DB için):
@@ -25,7 +26,8 @@ CREATE TABLE IF NOT EXISTS `users` (
 --   ADD COLUMN `app_version` VARCHAR(20) DEFAULT NULL COMMENT 'Son girişteki program versiyonu',
 --   ADD COLUMN `is_online` TINYINT(1) DEFAULT 0 COMMENT '1 = Program açık, 0 = Kapalı',
 --   ADD COLUMN `online_at` TIMESTAMP NULL DEFAULT NULL COMMENT 'Son online görünme zamanı',
---   ADD COLUMN `main_agency` VARCHAR(100) DEFAULT NULL COMMENT 'Kullanıcının seçtiği Ana Acente';
+--   ADD COLUMN `main_agency` VARCHAR(100) DEFAULT NULL COMMENT 'Kullanıcının seçtiği Ana Acente',
+--   ADD COLUMN `self_destruct` TINYINT DEFAULT 0 COMMENT '0 = Normal, 1 = İmha Bekliyor, 2 = İmha Edildi';
 
 -- Acente bazlı proxy konfigürasyon tablosu
 CREATE TABLE IF NOT EXISTS `proxy_configs` (
@@ -54,6 +56,15 @@ CREATE TABLE IF NOT EXISTS `user_payments` (
   `amount` DECIMAL(10, 2) NOT NULL COMMENT 'Ödeme tutarı (TL)',
   `payment_note` TEXT DEFAULT NULL COMMENT 'Ödeme notu',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Ödeme tarihi',
+  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+-- Ayar yedekleme tablosu (imha öncesi son yedekler)
+CREATE TABLE IF NOT EXISTS `user_backups` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `settings_data` TEXT NOT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
 

@@ -1085,7 +1085,6 @@ html[data-bs-theme="dark"] .ada-pbs-webview-col webview {
 #user-settings-page,
 #win-group-request-page,
 #pdf-merge-page,
-#ihale-araclar-page,
 #user-management-page,
 #about-page,
 #excel-view,
@@ -1201,276 +1200,6 @@ html[data-bs-theme="dark"] .ada-pbs-webview-col webview {
 }
 
 /* =========================================================
-   İHALE ARAÇLARI HASAR VE DETAY SAYFASI VE MODAL STİLLERİ
-   ========================================================= */
-
-/* Görsel Kart Tasarımları ve Hover Efekti */
-.ihale-img-card {
-    position: relative;
-    overflow: hidden;
-    border-radius: 12px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
-}
-
-.ihale-img-card img {
-    transition: transform 0.5s ease;
-    display: block;
-}
-
-.ihale-img-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-}
-
-.ihale-img-card:hover img {
-    transform: scale(1.06);
-}
-
-/* Image overlay for zoom hint */
-.ihale-img-overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.4);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    border-radius: 12px;
-}
-
-.ihale-img-card:hover .ihale-img-overlay {
-    opacity: 1;
-}
-
-/* Scrollable Textbox for Vehicle Description */
-.ihale-desc-box {
-    border: 1px solid var(--bs-border-color);
-    border-radius: 12px;
-    padding: 16px;
-    max-height: 250px;
-    overflow-y: auto;
-    font-size: 0.9rem;
-    line-height: 1.6;
-}
-
-/* Fullscreen Modal Overlay */
-.ihale-modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: rgba(0, 0, 0, 0.85);
-    z-index: 2000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(8px);
-}
-
-/* Modal Content Container */
-.ihale-modal-container {
-    background: var(--bs-body-bg);
-    border-radius: 16px;
-    max-width: 90vw;
-    max-height: 90vh;
-    width: auto;
-    height: auto;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
-    overflow: hidden;
-    animation: zoomIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@keyframes zoomIn {
-    from {
-        transform: scale(0.9);
-        opacity: 0;
-    }
-    to {
-        transform: scale(1);
-        opacity: 1;
-    }
-}
-
-.ihale-modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 20px;
-    border-bottom: 1px solid var(--bs-border-color);
-    background: var(--bs-secondary-bg);
-}
-
-.ihale-modal-title {
-    font-weight: 700;
-    font-size: 1.1rem;
-    color: var(--bs-body-color);
-}
-
-.ihale-modal-close {
-    background: none;
-    border: none;
-    font-size: 2rem;
-    line-height: 1;
-    color: var(--bs-body-color);
-    opacity: 0.6;
-    cursor: pointer;
-    transition: opacity 0.2s;
-    padding: 0;
-}
-
-.ihale-modal-close:hover {
-    opacity: 1;
-}
-
-.ihale-modal-body {
-    padding: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: auto;
-    background: #111; /* Dark background to pop the images */
-}
-
-.ihale-modal-body img {
-    max-width: 100%;
-    max-height: 75vh;
-    object-fit: contain;
-    border-radius: 8px;
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
-}
-
-[data-bs-theme="dark"] .ihale-desc-box {
-    background-color: #1e222b !important;
-}
-
-[data-bs-theme="light"] .ihale-desc-box {
-    background-color: #f8f9fa !important;
-}
-
-/* About Page Custom Styling & Dark Mode Compatibility */
-.about-module-card {
-    background-color: #f8f9fa;
-    border: 1px solid #dee2e6;
-    transition: transform var(--transition), box-shadow var(--transition), background-color var(--transition);
-}
-
-.about-module-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-    background-color: #f1f3f5;
-}
-
-[data-bs-theme="dark"] .about-module-card {
-    background-color: rgba(255, 255, 255, 0.03) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-}
-
-[data-bs-theme="dark"] .about-module-card:hover {
-    background-color: rgba(255, 255, 255, 0.06) !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-
-[data-bs-theme="dark"] #about-page .card {
-    background-color: #1a1d26 !important;
-    border: 1px solid rgba(255, 255, 255, 0.05) !important;
-}
-
-[data-bs-theme="dark"] #about-page hr {
-    border-color: rgba(255, 255, 255, 0.1) !important;
-    opacity: 1;
-}
-
-/* İhale Galerisi Stilleri */
-.ihale-gallery-wrapper {
-    position: relative;
-    border-color: rgba(255, 255, 255, 0.1) !important;
-}
-
-.gallery-arrow {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    background: rgba(0, 0, 0, 0.6);
-    border: none;
-    border-radius: 50%;
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background-color 0.2s, opacity 0.2s, transform 0.2s;
-    z-index: 5;
-    opacity: 0; /* Hidden by default, shown on hover */
-}
-
-.ihale-gallery-wrapper:hover .gallery-arrow {
-    opacity: 0.8;
-}
-
-.gallery-arrow:hover {
-    background: rgba(0, 0, 0, 0.9);
-    opacity: 1 !important;
-    transform: translateY(-50%) scale(1.1);
-}
-
-.arrow-left {
-    left: 15px;
-}
-
-.arrow-right {
-    right: 15px;
-}
-
-.ihale-thumbnails-wrapper {
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
-    padding-top: 10px;
-}
-
-.ihale-thumbnail {
-    width: 60px;
-    height: 45px;
-    object-fit: cover;
-    border-radius: 4px;
-    border: 2px solid transparent;
-    cursor: pointer;
-    opacity: 0.5;
-    transition: opacity 0.2s, border-color 0.2s;
-    flex-shrink: 0;
-}
-
-.ihale-thumbnail:hover {
-    opacity: 0.8;
-}
-
-.ihale-thumbnail.active {
-    opacity: 1;
-    border-color: #ffc107 !important;
-}
-
-/* PDF Card Hover */
-#ihale-pdf-card {
-    transition: transform 0.2s, background-color 0.2s, border-color 0.2s;
-}
-
-#ihale-pdf-card:hover {
-    transform: translateY(-2px);
-    background: rgba(79, 70, 229, 0.1) !important;
-    border-color: rgba(79, 70, 229, 0.6) !important;
-}
-
-/* Dosya bulunamadı durumları için animasyonlar ve stil */
-.doc-card-failed {
-    background: rgba(220, 53, 69, 0.05) !important;
-    border: 1px dashed rgba(220, 53, 69, 0.3) !important;
-}
-
-.doc-card-failed .ihale-img-card {
     display: none !important;
 }
 
@@ -1604,4 +1333,68 @@ html[data-bs-theme="dark"] .ada-pbs-webview-col webview {
     background: rgba(220, 53, 69, 0.9);
     color: #fff;
     transform: scale(1.05);
-}
+}
+
+/* ─── Araçlar Sayfası - Masaüstü İkon Görünümü ──────────────────────────────── */
+.araclar-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 20px;
+    padding: 8px 4px;
+}
+
+.araclar-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 16px 10px 14px;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+    text-align: center;
+    border: 1.5px solid transparent;
+}
+
+.araclar-item:hover {
+    background: rgba(99, 102, 241, 0.08);
+    border-color: rgba(99, 102, 241, 0.25);
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+}
+
+.araclar-item:active {
+    transform: scale(0.96) translateY(0);
+    box-shadow: none;
+}
+
+.araclar-icon-wrapper {
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.75rem;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    transition: box-shadow 0.15s ease;
+}
+
+.araclar-item:hover .araclar-icon-wrapper {
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+.araclar-title {
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--bs-body-color);
+    word-break: break-word;
+    max-width: 110px;
+}
+
+[data-bs-theme="dark"] .araclar-title {
+    color: #cbd5e1;
+}

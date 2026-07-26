@@ -926,9 +926,17 @@
                                     <div class="mb-3">
                                         <label class="form-label fw-bold text-danger small">Doğanium Kullanıcı Adı
                                             (E-Posta)</label>
-                                        <input type="text" class="form-control form-control-sm" id="user-doganium-user"
-                                            placeholder="E-Posta adresi"
-                                            style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" class="form-control" id="user-doganium-user"
+                                                placeholder="E-Posta adresi"
+                                                style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                            <button class="btn btn-outline-secondary" type="button"
+                                                onclick="copyInputContent('user-doganium-user', 'Doğanium Kullanıcı Adı')"
+                                                style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                title="Kullanıcı Adını Kopyala">
+                                                <i class="fa-solid fa-copy"></i>
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <div class="mb-3">
@@ -939,8 +947,15 @@
                                                 style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
                                             <button class="btn btn-outline-secondary" type="button"
                                                 onclick="togglePasswordVisibility('user-doganium-pass', this)"
-                                                style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                                                style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                title="Şifreyi Göster/Gizle">
                                                 <i class="fa-solid fa-eye"></i>
+                                            </button>
+                                            <button class="btn btn-outline-secondary" type="button"
+                                                onclick="copyInputContent('user-doganium-pass', 'Doğanium Şifresi')"
+                                                style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                title="Şifreyi Kopyala">
+                                                <i class="fa-solid fa-copy"></i>
                                             </button>
                                         </div>
                                     </div>
@@ -948,9 +963,17 @@
                                     <div class="mb-3">
                                         <label class="form-label fw-bold text-danger small">2FA Secret Key (İki Aşamalı
                                             Doğrulama Anahtarı)</label>
-                                        <input type="text" class="form-control form-control-sm"
-                                            id="user-doganium-secret" placeholder="Örn: JBSWY3DPEHPK3PXP"
-                                            style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" class="form-control"
+                                                id="user-doganium-secret" placeholder="Örn: JBSWY3DPEHPK3PXP"
+                                                style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                            <button class="btn btn-outline-secondary" type="button"
+                                                onclick="copyGenerated2FACode('user-doganium-secret', 'Doğanium 2FA')"
+                                                style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                title="2FA Kodunu Kopyala">
+                                                <i class="fa-solid fa-key"></i>
+                                            </button>
+                                        </div>
                                         <small class="text-muted" style="font-size: 0.72rem;">* Secret Key girilirse,
                                             Kokpit Authenticator şifrenizi otomatik olarak girerek giriş
                                             yapacaktır.</small>
@@ -972,9 +995,17 @@
                                         <div class="mb-3">
                                             <label class="form-label fw-bold text-danger small">2. Doğanium Kullanıcı
                                                 Adı</label>
-                                            <input type="text" class="form-control form-control-sm"
-                                                id="user-doganium-user2" placeholder="2. Hesap E-Posta"
-                                                style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                            <div class="input-group input-group-sm">
+                                                <input type="text" class="form-control"
+                                                    id="user-doganium-user2" placeholder="2. Hesap E-Posta"
+                                                    style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                                <button class="btn btn-outline-secondary" type="button"
+                                                    onclick="copyInputContent('user-doganium-user2', '2. Doğanium Kullanıcı Adı')"
+                                                    style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                    title="Kullanıcı Adını Kopyala">
+                                                    <i class="fa-solid fa-copy"></i>
+                                                </button>
+                                            </div>
                                         </div>
                                         <div class="mb-3">
                                             <label class="form-label fw-bold text-danger small">2. Doğanium
@@ -985,17 +1016,32 @@
                                                     style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
                                                 <button class="btn btn-outline-secondary" type="button"
                                                     onclick="togglePasswordVisibility('user-doganium-pass2', this)"
-                                                    style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                                                    style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                    title="Şifreyi Göster/Gizle">
                                                     <i class="fa-solid fa-eye"></i>
+                                                </button>
+                                                <button class="btn btn-outline-secondary" type="button"
+                                                    onclick="copyInputContent('user-doganium-pass2', '2. Doğanium Şifresi')"
+                                                    style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                    title="Şifreyi Kopyala">
+                                                    <i class="fa-solid fa-copy"></i>
                                                 </button>
                                             </div>
                                         </div>
                                         <div class="mb-3">
                                             <label class="form-label fw-bold text-danger small">2. Doğanium 2FA Secret
                                                 Key</label>
-                                            <input type="text" class="form-control form-control-sm"
-                                                id="user-doganium-secret2" placeholder="2. Hesap Secret Key"
-                                                style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                            <div class="input-group input-group-sm">
+                                                <input type="text" class="form-control"
+                                                    id="user-doganium-secret2" placeholder="2. Hesap Secret Key"
+                                                    style="pointer-events: auto !important; user-select: text !important; -webkit-app-region: no-drag !important;">
+                                                <button class="btn btn-outline-secondary" type="button"
+                                                    onclick="copyGenerated2FACode('user-doganium-secret2', '2. Doğanium 2FA')"
+                                                    style="pointer-events: auto !important; -webkit-app-region: no-drag !important;"
+                                                    title="2FA Kodunu Kopyala">
+                                                    <i class="fa-solid fa-key"></i>
+                                                </button>
+                                            </div>
                                         </div>
                                     </div>
                                     <div class="mt-4 border-top pt-3 text-end">

@@ -1,0 +1,6 @@
+{
+  "name": "Sigorta Ödeme Karşılaştırıcı",
+  "description": "Sigorta ödemesinin taksitli veya tek çekim yapılması durumunda, elde kalan paranın günlük faizde değerlendirilmesiyle hangi seçeneğin daha avantajlı olduğunu hesaplayan finansal analiz aracı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
