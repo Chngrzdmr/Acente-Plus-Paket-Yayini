@@ -1,6 +1,6 @@
 {
   "name": "acente-plus",
-  "version": "1.4.23",
+  "version": "1.4.24",
   "description": "Acente Plus — Profesyonel Yönetim Sistemi",
   "main": "main.js",
   "author": "Cihangir Ozdemir",
@@ -68,6 +68,10 @@
       {
         "from": "sigorta-odeme-hesap-araci/dist",
         "to": "extraResources/sigorta-odeme-hesap-araci"
+      },
+      {
+        "from": "assets/autoit",
+        "to": "extraResources/autoit"
       }
     ],
     "publish": [
