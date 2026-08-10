@@ -28,4 +28,13 @@ Kullanıcı *"bunu kural yap"*, *"bu özelliği kurala bağla"*, *"bu mantığı
 - `doganium.ps1`, `doganium-transfer.ps1` ve `doganium-egm-click.ps1` dosyalarındaki `editCount` (<= 40 vs > 40) ve dinamik `INSTANCE` (46 vs 5) tespit mantıkları **KESİNLİKLE** silinemez, basitleştirilemez veya UIA ile ezilemez.
 - Bu betiklerde düzenleme yapılırken var olan Win32 / AutoIt / UIA fallback mantıkları bütün olarak korunmalıdır.
 
+## 5. Değişiklik Öncesi Etki Analizi ve Risk Bildirimi (Pre-edit Impact Analysis)
+
+- Herhangi bir kod yazılmadan veya mevcut fonksiyon/script üzerinde değişiklik yapılmadan önce, yapay zeka bu değişikliğin projedeki diğer modülleri, bağımlılıkları veya dinamik mantıkları (örneğin UI indeksleri, regex'ler, IPC kanalları) bozma riskini analiz eder.
+- Eğer yapılacak değişiklik var olan çalışan bir mantığı ezme veya yan etki oluşturma riski taşıyorsa:
+  1. Yapay zeka kodu değiştirmeden önce **hangi kısımların etkilenebileceğini ve riskleri** kullanıcıya kısaca özetler.
+  2. Kritik mimari değişikliklerde kullanıcıdan onay alarak kodu yazar.
+  3. Var olan geriye dönük uyumluluğu (backward compatibility) koruyacak yedekli (fallback) mantıklar ekler.
+
+
 
