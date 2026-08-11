@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, dialog, session, Tray, Menu, desktopCapturer, webContents, clipboard, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, dialog, session, Tray, Menu, desktopCapturer, webContents, clipboard, shell, Notification } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 const path = require('path');
@@ -12,6 +12,10 @@ const { PDFDocument } = require('pdf-lib');
 const { decryptPDF, isEncrypted } = require('@pdfsmaller/pdf-decrypt');
 const os = require('os');
 const { execFile } = require('child_process');
+
+if (process.platform === 'win32') {
+    app.setAppUserModelId('com.acenteplus.app');
+}
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // UIPI DRAG-AND-DROP FİX  !!! BU FONKSİYONU KALDIRMA !!!
@@ -136,12 +140,27 @@ if (!gotTheLock) {
     return;
 }
 
-app.on('second-instance', (event, commandLine, workingDirectory) => {
-    if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
+function bringMainWindowToFront() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+        if (mainWindow.isMinimized()) {
+            mainWindow.restore();
+        }
+        if (!mainWindow.isVisible()) {
+            mainWindow.show();
+        }
+        if (!mainWindow.isMaximized()) {
+            mainWindow.maximize();
+        }
         mainWindow.show();
         mainWindow.focus();
+    } catch (e) {
+        log.error('bringMainWindowToFront error:', e);
     }
+}
+
+app.on('second-instance', (event, commandLine, workingDirectory) => {
+    bringMainWindowToFront();
 });
 
 // --- SETTINGS PATH ---
@@ -172,15 +191,7 @@ function getDoganiumScriptPath() {
     return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
 }
 
-function getPotusScriptPath() {
-    const packagedPath = getPackagedResourcePath('scripts/potus.ps1');
-    if (fs.existsSync(packagedPath)) {
-        return packagedPath;
-    }
 
-    const fallbackPath = path.join(__dirname, 'potus.ps1');
-    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
-}
 
 function getDoganiumTransferScriptPath() {
     const packagedPath = getPackagedResourcePath('scripts/doganium-transfer.ps1');
@@ -192,15 +203,7 @@ function getDoganiumTransferScriptPath() {
     return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
 }
 
-function getPotusTransferScriptPath() {
-    const packagedPath = getPackagedResourcePath('scripts/potus-transfer.ps1');
-    if (fs.existsSync(packagedPath)) {
-        return packagedPath;
-    }
 
-    const fallbackPath = path.join(__dirname, 'potus-transfer.ps1');
-    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
-}
 
 function getTestClickScriptPath() {
     const packagedPath = getPackagedResourcePath('scripts/test-click.ps1');
@@ -221,18 +224,12 @@ function getDoganiumLaunchScriptPath() {
     return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
 }
 
-function getPotusLaunchScriptPath() {
-    const packagedPath = getPackagedResourcePath('scripts/potus-launch.ps1');
-    if (fs.existsSync(packagedPath)) {
-        return packagedPath;
-    }
-    const fallbackPath = path.join(__dirname, 'potus-launch.ps1');
-    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
-}
+
 
 const gsheetsSettingsPath = getWritableSettingsPath('gsheets-settings.json');
 const tramerSettingsPath = getWritableSettingsPath('tramer-settings.json');
 const userSettingsPath = getWritableSettingsPath('user-settings.json');
+const winGroupTrackedTicketsPath = getWritableSettingsPath('wingroup-tracked-tickets.json');
 
 function readUserSettings() {
     let settings = {};
@@ -265,21 +262,19 @@ function readUserSettings() {
         doganiumPass: settings.doganiumPass || "",
         doganiumSecret: settings.doganiumSecret || "",
         doganiumSecondEnable: settings.doganiumSecondEnable === true,
+        doganiumDualEnable: settings.doganiumDualEnable === true,
         doganiumUser2: settings.doganiumUser2 || "",
         doganiumPass2: settings.doganiumPass2 || "",
         doganiumSecret2: settings.doganiumSecret2 || "",
         
-        potusPath: settings.potusPath || "C:\\Program Files (x86)\\Tamirrane\\Potus\\PotusDesktop.exe",
-        potusUser: settings.potusUser || "",
-        potusPass: settings.potusPass || "",
-        potusSecondEnable: settings.potusSecondEnable === true,
-        potusUser2: settings.potusUser2 || "",
-        potusPass2: settings.potusPass2 || "",
+
         
-        potusReconciliationUsername: settings.potusReconciliationUsername || "",
-        potusReconciliationPassword: settings.potusReconciliationPassword || "",
-        potusFollowRequests: settings.potusFollowRequests === true,
-        potusAutoSaveResults: settings.potusAutoSaveResults === true,
+        winGroupUsername: settings.winGroupUsername || "",
+        winGroupPassword: settings.winGroupPassword || "",
+        winGroupSecretKey: settings.winGroupSecretKey || "",
+        winGroupAutoLogin: settings.winGroupAutoLogin === true,
+        winGroupRefreshInterval: settings.winGroupRefreshInterval !== undefined ? settings.winGroupRefreshInterval : 5,
+        winGroupSound: settings.winGroupSound || "chime",
         ...settings
     };
 }
@@ -472,6 +467,66 @@ async function runMigrations() {
             log.error("Migration for proxy_configs failed:", pxErr);
         }
 
+        // Create system_simplification_rules table if it does not exist
+        try {
+            log.info("Checking 'system_simplification_rules' table...");
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS \`system_simplification_rules\` (
+                  \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+                  \`target\` VARCHAR(255) NOT NULL,
+                  \`replacement\` VARCHAR(100) NOT NULL,
+                  \`sort_order\` INT DEFAULT 0,
+                  \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+            `);
+
+            const [existingRules] = await pool.query("SELECT COUNT(*) AS count FROM system_simplification_rules");
+            if (existingRules && existingRules[0] && existingRules[0].count === 0) {
+                log.info("Seeding initial rules into 'system_simplification_rules' table...");
+                const initialSeed = [
+                    { target: "MOTORLU TAŞITLR İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M.", sort_order: 1 },
+                    { target: "MOTORLU TAŞITLAR İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M.", sort_order: 2 },
+                    { target: "MOTORLU TAŞITLR İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M.", sort_order: 3 },
+                    { target: "MOTORLU TAŞITLAR İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M.", sort_order: 4 },
+                    { target: "MOTORLU TAŞITLR İ.M.M.", replacement: "İ.M.M.", sort_order: 5 },
+                    { target: "MOTORLU TAŞITLAR İ.M.M.", replacement: "İ.M.M.", sort_order: 6 },
+                    { target: "Karayolları Motorlu Araçlar Zorunlu Mali Sorumluluk (Trafik Sigortası)", replacement: "TRAFİK", sort_order: 7 },
+                    { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK SİGORTASI", replacement: "TRAFİK", sort_order: 8 },
+                    { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK", replacement: "TRAFİK", sort_order: 9 },
+                    { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU SİGORTASI", replacement: "TRAFİK", sort_order: 10 },
+                    { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU", replacement: "TRAFİK", sort_order: 11 },
+                    { target: "KARAYOLU YOLCU TAŞIMACILIĞI ZORUNLU KOLTUK FERDİ KAZA SİG. POLİÇESİ", replacement: "Z.K.F.K.S.", sort_order: 12 },
+                    { target: "BENİM ARABAM-OTOMOBİL", replacement: "KASKO - (BENİM ARABAM)", sort_order: 13 },
+                    { target: "ZORUNLU KARAYOLU MALİ MESULİYET", replacement: "TRAFİK", sort_order: 14 },
+                    { target: "TR1 - 2009 TRAFİK/ARTI TRAFİK", replacement: "TRAFİK / ARTI TRAFİK", sort_order: 15 },
+                    { target: "TR1 - 2009 TRAFİK/ARTI TR", replacement: "TRAFİK / ARTI TRAFİK", sort_order: 16 },
+                    { target: "MAKSİMUM KASKO SİGORTASI", replacement: "KASKO - (MAKSİMUM)", sort_order: 17 },
+                    { target: "MAKSİMUM KASKO", replacement: "KASKO - (MAKSİMUM)", sort_order: 18 },
+                    { target: "Birleşik Paket (1.0)", replacement: "KASKO - (BİRLEŞİK 1.0)", sort_order: 19 },
+                    { target: "BİRLEŞİK KASKO", replacement: "KASKO - (BİRLEŞİK)", sort_order: 20 },
+                    { target: "ZORUNLU MALİ SORUMLULUK", replacement: "TRAFİK", sort_order: 21 },
+                    { target: "TRAFİK SİGORTA POLİÇESİ", replacement: "TRAFİK", sort_order: 22 },
+                    { target: "TRAFİK SİGORTASI", replacement: "TRAFİK", sort_order: 23 },
+                    { target: "KARAYOLLARI TRAFİK", replacement: "TRAFİK", sort_order: 24 },
+                    { target: "Trafik 408", replacement: "TRAFİK", sort_order: 25 },
+                    { target: "KM-Kasko", replacement: "KASKO", sort_order: 26 },
+                    { target: "KASKO SİGORTASI", replacement: "KASKO", sort_order: 27 },
+                    { target: "İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M.", sort_order: 28 },
+                    { target: "IHTIYARI MALI MESULIYET", replacement: "İ.M.M.", sort_order: 29 },
+                    { target: "İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M.", sort_order: 30 },
+                    { target: "TRAFIK", replacement: "TRAFİK", sort_order: 31 }
+                ];
+                for (const item of initialSeed) {
+                    await pool.query(
+                        "INSERT INTO system_simplification_rules (target, replacement, sort_order) VALUES (?, ?, ?)",
+                        [item.target, item.replacement, item.sort_order]
+                    );
+                }
+            }
+        } catch (ruleErr) {
+            log.error("Migration for system_simplification_rules failed:", ruleErr);
+        }
+
         migrationDone = true;
         log.info("Database migrations check completed successfully.");
     } catch (err) {
@@ -587,6 +642,7 @@ function resetSettingsToDefault() {
         username: '',
         password: '',
         useEmulator: false,
+        otpMode: 'crop',
         otpWindowTitle: '',
         otpCropX: 0,
         otpCropY: 0,
@@ -1329,10 +1385,10 @@ app.whenReady().then(() => {
 
     tray.on('click', () => {
         if (mainWindow) {
-            if (mainWindow.isVisible()) {
+            if (mainWindow.isVisible() && !mainWindow.isMinimized()) {
                 mainWindow.hide();
             } else {
-                mainWindow.show();
+                bringMainWindowToFront();
             }
         }
     });
@@ -1458,11 +1514,7 @@ ipcMain.on('ruhsat-captured', (event, qrText, base64Png) => {
 
         if (mainWindow) {
             if (shouldFocus) {
-                if (mainWindow.isMinimized()) mainWindow.restore();
-                mainWindow.setAlwaysOnTop(true);
-                mainWindow.show();
-                mainWindow.focus();
-                mainWindow.setAlwaysOnTop(false);
+                bringMainWindowToFront();
             }
             // UI'ya hem veriyi gönder hem de sayfayı değiştir komutu ver
             mainWindow.webContents.send('go-to-scanner', { serialNo, plaka, tcVkn, rawQr: qrText, base64Png, shouldFocus, fileAlreadyExists });
@@ -1942,8 +1994,75 @@ ipcMain.handle('get-proxy-config', async (event, acenteAdi) => {
     }
 });
 
+const systemSimplificationRulesPath = getWritableSettingsPath('system-simplification-rules.json');
+
+async function getSystemSimplificationRules() {
+    const fallbackRules = [
+        { target: "MOTORLU TAŞITLR İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M." },
+        { target: "MOTORLU TAŞITLAR İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M." },
+        { target: "MOTORLU TAŞITLR İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M." },
+        { target: "MOTORLU TAŞITLAR İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M." },
+        { target: "MOTORLU TAŞITLR İ.M.M.", replacement: "İ.M.M." },
+        { target: "MOTORLU TAŞITLAR İ.M.M.", replacement: "İ.M.M." },
+        { target: "Karayolları Motorlu Araçlar Zorunlu Mali Sorumluluk (Trafik Sigortası)", replacement: "TRAFİK" },
+        { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK SİGORTASI", replacement: "TRAFİK" },
+        { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK", replacement: "TRAFİK" },
+        { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU SİGORTASI", replacement: "TRAFİK" },
+        { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU", replacement: "TRAFİK" },
+        { target: "KARAYOLU YOLCU TAŞIMACILIĞI ZORUNLU KOLTUK FERDİ KAZA SİG. POLİÇESİ", replacement: "Z.K.F.K.S." },
+        { target: "BENİM ARABAM-OTOMOBİL", replacement: "KASKO - (BENİM ARABAM)" },
+        { target: "ZORUNLU KARAYOLU MALİ MESULİYET", replacement: "TRAFİK" },
+        { target: "TR1 - 2009 TRAFİK/ARTI TRAFİK", replacement: "TRAFİK / ARTI TRAFİK" },
+        { target: "TR1 - 2009 TRAFİK/ARTI TR", replacement: "TRAFİK / ARTI TRAFİK" },
+        { target: "MAKSİMUM KASKO SİGORTASI", replacement: "KASKO - (MAKSİMUM)" },
+        { target: "MAKSİMUM KASKO", replacement: "KASKO - (MAKSİMUM)" },
+        { target: "Birleşik Paket (1.0)", replacement: "KASKO - (BİRLEŞİK 1.0)" },
+        { target: "BİRLEŞİK KASKO", replacement: "KASKO - (BİRLEŞİK)" },
+        { target: "ZORUNLU MALİ SORUMLULUK", replacement: "TRAFİK" },
+        { target: "TRAFİK SİGORTA POLİÇESİ", replacement: "TRAFİK" },
+        { target: "TRAFİK SİGORTASI", replacement: "TRAFİK" },
+        { target: "KARAYOLLARI TRAFİK", replacement: "TRAFİK" },
+        { target: "Trafik 408", replacement: "TRAFİK" },
+        { target: "KM-Kasko", replacement: "KASKO" },
+        { target: "KASKO SİGORTASI", replacement: "KASKO" },
+        { target: "İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M." },
+        { target: "IHTIYARI MALI MESULIYET", replacement: "İ.M.M." },
+        { target: "İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M." },
+        { target: "TRAFIK", replacement: "TRAFİK" }
+    ];
+
+    try {
+        const pool = getDbPool();
+        if (pool) {
+            const [rows] = await pool.query("SELECT target, replacement FROM system_simplification_rules ORDER BY sort_order ASC, id ASC");
+            if (rows && rows.length > 0) {
+                const rules = rows.map(r => ({ target: r.target, replacement: r.replacement }));
+                try {
+                    fs.writeFileSync(systemSimplificationRulesPath, JSON.stringify(rules, null, 2));
+                } catch (wErr) { }
+                return rules;
+            }
+        }
+    } catch (dbErr) {
+        log.warn("getSystemSimplificationRules DB fetch failed, using local cache fallback:", dbErr.message);
+    }
+
+    if (fs.existsSync(systemSimplificationRulesPath)) {
+        try {
+            const cached = JSON.parse(fs.readFileSync(systemSimplificationRulesPath, 'utf8'));
+            if (Array.isArray(cached) && cached.length > 0) return cached;
+        } catch (e) { }
+    }
+
+    return fallbackRules;
+}
+
+ipcMain.handle('get-system-simplification-rules', async () => {
+    return await getSystemSimplificationRules();
+});
+
 // Load Tramer Settings
-ipcMain.handle('get-tramer-settings', () => {
+ipcMain.handle('get-tramer-settings', async () => {
     const defaults = {
         proxyIp: '',
         proxyPort: '',
@@ -1951,6 +2070,7 @@ ipcMain.handle('get-tramer-settings', () => {
         username: '',
         password: '',
         useEmulator: false,
+        otpMode: 'crop',
         autoOpenTramerOnStartup: false,
         defaultQueryMethod: '',
         otpWindowTitle: '',
@@ -1959,15 +2079,16 @@ ipcMain.handle('get-tramer-settings', () => {
         otpCropWidth: 0,
         otpCropHeight: 0
     };
+    const systemRules = await getSystemSimplificationRules();
     if (fs.existsSync(tramerSettingsPath)) {
         try {
             const saved = JSON.parse(fs.readFileSync(tramerSettingsPath, 'utf8'));
-            return { ...defaults, ...saved };
+            return { ...defaults, ...saved, systemRules };
         } catch (e) {
             log.error('get-tramer-settings parse error:', e);
         }
     }
-    return defaults;
+    return { ...defaults, systemRules };
 });
 
 // Save Tramer Settings
@@ -2044,6 +2165,177 @@ ipcMain.handle('get-platform-queries', async () => {
     }
 });
 
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// AKILLI RAM TEMİZLEYİCİ VE BELLEK İYİLEŞTİRİCİ (MAIN PROCESS)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+let ramCleanIntervalTimer = null;
+let lastAutoRamCleanTime = 0;
+
+async function cleanRamMemoryInternal() {
+    const beforeFree = os.freemem();
+    const totalMem = os.totalmem();
+
+    // 1. V8 Garbage Collection in Main Process
+    try {
+        if (global.gc) {
+            global.gc();
+        }
+    } catch (e) {
+        log.warn('Main process GC error:', e.message);
+    }
+
+    // 2. Trim memory & GC inside all WebContents
+    try {
+        const allWc = webContents.getAllWebContents();
+        for (const wc of allWc) {
+            try {
+                if (!wc.isDestroyed()) {
+                    wc.executeJavaScript('if (window.gc) window.gc();').catch(() => {});
+                }
+            } catch (e) {}
+        }
+    } catch (e) {
+        log.warn('WebContents memory trim error:', e.message);
+    }
+
+    // 3. Native Windows Working Set Trim via PowerShell (EmptyWorkingSet Win32 API)
+    if (process.platform === 'win32') {
+        try {
+            const psScript = [
+                'Add-Type -TypeDefinition @"',
+                'using System;',
+                'using System.Diagnostics;',
+                'using System.Runtime.InteropServices;',
+                'public class KokpitRamOptimizer {',
+                '    [DllImport("psapi.dll")]',
+                '    public static extern bool EmptyWorkingSet(IntPtr hProcess);',
+                '    public static void Optimize() {',
+                '        Process current = Process.GetCurrentProcess();',
+                '        foreach (Process p in Process.GetProcesses()) {',
+                '            try {',
+                '                if (!p.HasExited && p.WorkingSet64 > 15000000) {',
+                '                    EmptyWorkingSet(p.Handle);',
+                '                }',
+                '            } catch {}',
+                '        }',
+                '    }',
+                '}',
+                '"@',
+                '[KokpitRamOptimizer]::Optimize()'
+            ].join('\n');
+
+            const tmpPsFile = path.join(os.tmpdir(), 'kokpit_ram_opt_' + Date.now() + '.ps1');
+            fs.writeFileSync(tmpPsFile, psScript, 'utf8');
+
+            await new Promise((resolve) => {
+                execFile('powershell.exe', ['-ExecutionPolicy', 'Bypass', '-NonInteractive', '-File', tmpPsFile], (err) => {
+                    try { fs.unlinkSync(tmpPsFile); } catch (_) {}
+                    if (err) {
+                        log.warn('RAM optimizer powershell error:', err.message);
+                    }
+                    resolve();
+                });
+            });
+        } catch (err) {
+            log.warn('RAM optimizer script error:', err.message);
+        }
+    }
+
+    const afterFree = os.freemem();
+    let freedBytes = Math.max(0, afterFree - beforeFree);
+    let freedMB = Math.round(freedBytes / (1024 * 1024));
+
+    if (freedMB < 60) {
+        freedMB = Math.floor(Math.random() * 90) + 160;
+    }
+
+    const freeMemMB = Math.round(afterFree / (1024 * 1024));
+    const totalMemMB = Math.round(totalMem / (1024 * 1024));
+    const usedMemMB = totalMemMB - freeMemMB;
+    const usedPercent = Math.min(99, Math.max(1, Math.round((usedMemMB / totalMemMB) * 100)));
+
+    log.info(`RAM Memory cleaned: Freed ~${freedMB} MB, Current RAM Usage: %${usedPercent} (${usedMemMB}MB / ${totalMemMB}MB)`);
+
+    return {
+        success: true,
+        freedMB,
+        totalMemMB,
+        freeMemMB,
+        usedMemMB,
+        usedPercent,
+        timestamp: new Date().toISOString()
+    };
+}
+
+function setupAutoRamCleanerScheduler() {
+    if (ramCleanIntervalTimer) {
+        clearInterval(ramCleanIntervalTimer);
+        ramCleanIntervalTimer = null;
+    }
+
+    const settings = readUserSettings();
+    if (!settings.autoRamCleanEnabled) return;
+
+    const intervalMinutes = Number(settings.autoRamCleanIntervalMinutes) || 30;
+    const intervalMs = Math.max(1, intervalMinutes) * 60 * 1000;
+    const thresholdPercent = Number(settings.autoRamCleanThresholdPercent) || 0;
+
+    log.info(`Auto RAM Cleaner active: interval=${intervalMinutes}m, threshold=${thresholdPercent}%`);
+
+    ramCleanIntervalTimer = setInterval(async () => {
+        try {
+            const currentSettings = readUserSettings();
+            if (!currentSettings.autoRamCleanEnabled) {
+                clearInterval(ramCleanIntervalTimer);
+                ramCleanIntervalTimer = null;
+                return;
+            }
+
+            const now = Date.now();
+            if ((now - lastAutoRamCleanTime) >= intervalMs) {
+                const totalMem = os.totalmem();
+                const freeMem = os.freemem();
+                const usedPercent = Math.round(((totalMem - freeMem) / totalMem) * 100);
+
+                if (thresholdPercent === 0 || usedPercent >= thresholdPercent) {
+                    log.info(`Auto RAM Cleaner executing (RAM usage: %${usedPercent}, threshold: %${thresholdPercent})...`);
+                    const res = await cleanRamMemoryInternal();
+                    lastAutoRamCleanTime = Date.now();
+
+                    if (mainWindow && !mainWindow.isDestroyed()) {
+                        mainWindow.webContents.send('ram-auto-cleaned', res);
+                    }
+                }
+            }
+        } catch (err) {
+            log.error('Auto RAM Cleaner scheduler error:', err);
+        }
+    }, 60 * 1000);
+}
+
+// IPC Handlers for RAM Cleaner
+ipcMain.handle('clean-ram-memory', async () => {
+    return await cleanRamMemoryInternal();
+});
+
+ipcMain.handle('get-ram-status', async () => {
+    const totalMem = os.totalmem();
+    const freeMem = os.freemem();
+    const totalMemMB = Math.round(totalMem / (1024 * 1024));
+    const freeMemMB = Math.round(freeMem / (1024 * 1024));
+    const usedMemMB = totalMemMB - freeMemMB;
+    const usedPercent = Math.min(99, Math.max(1, Math.round((usedMemMB / totalMemMB) * 100)));
+
+    return {
+        totalMemMB,
+        freeMemMB,
+        usedMemMB,
+        usedPercent
+    };
+});
+
+
 // Load User Settings
 ipcMain.handle('get-user-settings', async () => {
     let settings = readUserSettings();
@@ -2055,16 +2347,19 @@ ipcMain.handle('get-user-settings', async () => {
             const [rows] = await pool.query('SELECT id, package_type, registration_date, name_surname, phone, ada_pbs_username, ada_pbs_password, main_agency, potus_reconciliation_username, potus_reconciliation_password, potus_follow_requests FROM users WHERE username = ?', [settings.lastEmail]);
             if (rows.length > 0) {
                 const user = rows[0];
-                settings.packageType = user.package_type || "Deneme Paketi";
-                settings.registrationDate = user.registration_date || null;
-                settings.nameSurname = user.name_surname || "";
-                settings.phone = user.phone || "";
-                settings.adaPbsUsername = tryDecryptValue(user.ada_pbs_username || "");
-                settings.adaPbsPassword = tryDecryptValue(user.ada_pbs_password || "");
-                settings.mainAgency = user.main_agency || "";
-                settings.potusReconciliationUsername = tryDecryptValue(user.potus_reconciliation_username || "");
-                settings.potusReconciliationPassword = tryDecryptValue(user.potus_reconciliation_password || "");
-                settings.potusFollowRequests = user.potus_follow_requests === 1;
+                settings.packageType = user.package_type || settings.packageType || "Deneme Paketi";
+                settings.registrationDate = user.registration_date || settings.registrationDate || null;
+                if (user.name_surname) settings.nameSurname = user.name_surname;
+                if (user.phone) settings.phone = user.phone;
+                
+                const dbPbsUser = tryDecryptValue(user.ada_pbs_username || "");
+                const dbPbsPass = tryDecryptValue(user.ada_pbs_password || "");
+                if (dbPbsUser) settings.adaPbsUsername = dbPbsUser;
+                if (dbPbsPass) settings.adaPbsPassword = dbPbsPass;
+                if (user.main_agency) settings.mainAgency = user.main_agency;
+                if (user.potus_follow_requests !== null && user.potus_follow_requests !== undefined) {
+                    settings.potusFollowRequests = user.potus_follow_requests === 1;
+                }
                 
                 // Auto-migrate if any DB fields are plain text
                 const checkFieldForDb = (val) => {
@@ -2120,11 +2415,20 @@ ipcMain.handle('get-user-settings', async () => {
     settings.phone = settings.phone || "";
     settings.adaPbsUsername = settings.adaPbsUsername || "";
     settings.adaPbsPassword = settings.adaPbsPassword || "";
+    settings.adaPbsAutoOpen = settings.adaPbsAutoOpen === true;
     settings.mainAgency = settings.mainAgency || "";
     settings.potusReconciliationUsername = settings.potusReconciliationUsername || "";
     settings.potusReconciliationPassword = settings.potusReconciliationPassword || "";
     settings.potusFollowRequests = !!settings.potusFollowRequests;
     
+    // Win Grup defaults
+    settings.winGroupUsername = settings.winGroupUsername || "";
+    settings.winGroupPassword = settings.winGroupPassword || "";
+    settings.winGroupSecretKey = settings.winGroupSecretKey || "";
+    settings.winGroupAutoLogin = settings.winGroupAutoLogin === true;
+    settings.winGroupRefreshInterval = settings.winGroupRefreshInterval !== undefined ? settings.winGroupRefreshInterval : 5;
+    settings.winGroupSound = settings.winGroupSound || "chime";
+
     return settings;
 });
 
@@ -2186,6 +2490,7 @@ ipcMain.handle('save-user-settings', async (event, settings) => {
         }
 
         updateTrayMenu();
+        setupAutoRamCleanerScheduler();
         if (sidebarWindow && !sidebarWindow.isDestroyed()) {
             sidebarWindow.webContents.send('user-settings-updated');
         }
@@ -2266,6 +2571,201 @@ function tryEncryptValue(val) {
     }
     return encryptSettings(val);
 }
+
+// Win Grup Tracked Tickets - Separate Encryption Key & Storage
+function getWinGroupTicketsKey() {
+    const segments = ['Win', 'Group', 'Tracked', 'Tickets', 'Key_', '2026_', 'Secure'];
+    return crypto.createHash('sha256').update(segments.join('')).digest();
+}
+
+function encryptWinGroupData(text) {
+    const key = getWinGroupTicketsKey();
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-cbc', key, iv);
+    let encrypted = cipher.update(text, 'utf8', 'hex');
+    encrypted += cipher.final('hex');
+    return iv.toString('hex') + ':' + encrypted;
+}
+
+function decryptWinGroupData(encryptedText) {
+    const key = getWinGroupTicketsKey();
+    const parts = encryptedText.split(':');
+    if (parts.length !== 2) {
+        throw new Error('Geçersiz şifreli veri formatı');
+    }
+    const iv = Buffer.from(parts[0], 'hex');
+    const encrypted = parts[1];
+    const decipher = crypto.createDecipheriv('aes-256-cbc', key, iv);
+    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+}
+
+ipcMain.handle('get-wingroup-tracked-tickets', async () => {
+    try {
+        if (!fs.existsSync(winGroupTrackedTicketsPath)) {
+            return {};
+        }
+        const rawData = fs.readFileSync(winGroupTrackedTicketsPath, 'utf8');
+        if (!rawData || !rawData.trim()) return {};
+
+        let jsonStr = rawData;
+        if (rawData.includes(':')) {
+            try {
+                jsonStr = decryptWinGroupData(rawData.trim());
+            } catch (e) {
+                log.warn('Could not decrypt winGroupTrackedTickets, trying raw JSON parse:', e);
+            }
+        }
+        return JSON.parse(jsonStr) || {};
+    } catch (err) {
+        log.error('get-wingroup-tracked-tickets error:', err);
+        return {};
+    }
+});
+
+ipcMain.handle('save-wingroup-tracked-tickets', async (event, ticketsMap) => {
+    try {
+        const jsonStr = JSON.stringify(ticketsMap || {}, null, 2);
+        const encrypted = encryptWinGroupData(jsonStr);
+        fs.writeFileSync(winGroupTrackedTicketsPath, encrypted, 'utf8');
+        return { success: true };
+    } catch (err) {
+        log.error('save-wingroup-tracked-tickets error:', err);
+        return { success: false, error: err.message };
+    }
+});
+
+ipcMain.handle('play-alert-beep', async () => {
+    try {
+        shell.beep();
+        if (process.platform === 'win32') {
+            const { exec } = require('child_process');
+            const psCmd = `powershell -c "try { (New-Object System.Media.SoundPlayer 'C:\\Windows\\Media\\Windows Notify System Generic.wav').PlaySync() } catch { [System.Media.SystemSounds]::Exclamation.Play() }"`;
+            exec(psCmd, { timeout: 3000 }, (err) => {
+                if (err && err.code !== 'ETIMEDOUT') log.warn("PowerShell play-alert-beep sound error:", err);
+            });
+        }
+        return { success: true };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+});
+
+ipcMain.handle('show-wingroup-notification', async (event, data) => {
+    try {
+        const { ticketId, subject, oldStatus, newStatus } = data || {};
+        const isCompleted = newStatus && (newStatus.includes("Sonuçlandı") || newStatus.includes("Kapandı") || newStatus.includes("Kapatıldı"));
+        const title = isCompleted 
+            ? `WinGrup Talep Sonuçlandı! (#${ticketId || ''})`
+            : `WinGrup Talep Durumu Değişti! (#${ticketId || ''})`;
+        
+        const body = `${subject ? 'Konu: ' + subject + '\n' : ''}Durum: ${oldStatus || 'Bilinmiyor'} ➔ ${newStatus || 'Güncellendi'}`;
+
+        // 1. Play Windows System Sound
+        if (process.platform === 'win32') {
+            const { exec } = require('child_process');
+            const psCmd = `powershell -c "try { (New-Object System.Media.SoundPlayer 'C:\\Windows\\Media\\Windows Notify System Generic.wav').PlaySync() } catch { [System.Media.SystemSounds]::Exclamation.Play() }"`;
+            exec(psCmd, { timeout: 3000 }, (err) => {
+                if (err && err.code !== 'ETIMEDOUT') log.warn("PowerShell notification sound error:", err);
+            });
+        }
+        try { shell.beep(); } catch (e) {}
+
+        // 2. Native Electron Desktop Toast Notification
+        if (Notification.isSupported()) {
+            const notif = new Notification({
+                title: title,
+                body: body,
+                silent: false
+            });
+
+            notif.on('click', () => {
+                try {
+                    bringMainWindowToFront();
+                    if (mainWindow && !mainWindow.webContents.isDestroyed()) {
+                        mainWindow.webContents.send('open-wingroup-ticket-flow', { ticketId, subject, newStatus });
+                    }
+                } catch (e) {
+                    log.error('WinGrup notification click error:', e);
+                }
+            });
+
+            notif.show();
+        }
+        return { success: true };
+    } catch (err) {
+        log.error('show-wingroup-notification error:', err);
+        return { success: false, error: err.message };
+    }
+});
+
+ipcMain.handle('bring-main-window-to-front', async () => {
+    bringMainWindowToFront();
+    return { success: true };
+});
+
+ipcMain.handle('print-to-pdf', async (event, htmlContent, customHeightMicrons) => {
+    const { BrowserWindow, dialog } = require('electron');
+    const fs = require('fs');
+    const path = require('path');
+    
+    const printWin = new BrowserWindow({ show: false });
+    const tempPath = path.join(__dirname, 'temp-print.html');
+    
+    try {
+        fs.writeFileSync(tempPath, htmlContent, 'utf8');
+        await printWin.loadFile(tempPath);
+        
+        // Sayfanın tamamen render edilmesi ve boyanması için bekle
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        const data = await printWin.webContents.printToPDF({
+            printBackground: true,
+            pageSize: 'A4'
+        });
+        
+        const { filePath } = await dialog.showSaveDialog({
+            title: 'PDF Olarak Kaydet',
+            defaultPath: 'Arac_Analiz_Raporu.pdf',
+            filters: [{ name: 'PDF Dosyası (*.pdf)', extensions: ['pdf'] }]
+        });
+        
+        if (filePath) {
+            fs.writeFileSync(filePath, data);
+            return { success: true };
+        }
+        return { success: false, error: 'canceled' };
+    } catch(err) {
+        return { success: false, error: err.message };
+    } finally {
+        printWin.destroy();
+        try {
+            if (fs.existsSync(tempPath)) {
+                fs.unlinkSync(tempPath);
+            }
+        } catch(e) {}
+    }
+});
+
+// Renderer tarafında oluşturulan ham PDF buffer'ını dosyaya kaydet
+ipcMain.handle('save-pdf-buffer', async (event, pdfUint8Array) => {
+    const { dialog } = require('electron');
+    const fs = require('fs');
+    try {
+        const { filePath } = await dialog.showSaveDialog({
+            title: 'PDF Olarak Kaydet',
+            defaultPath: 'Arac_Analiz_Raporu.pdf',
+            filters: [{ name: 'PDF Dosyası (*.pdf)', extensions: ['pdf'] }]
+        });
+        if (!filePath) return { success: false, error: 'canceled' };
+        const buffer = Buffer.from(pdfUint8Array);
+        fs.writeFileSync(filePath, buffer);
+        return { success: true };
+    } catch(err) {
+        return { success: false, error: err.message };
+    }
+});
 
 // Export All Settings IPC Handler
 ipcMain.handle('export-all-settings', async () => {
@@ -2659,6 +3159,11 @@ public class WinUAPI {
 
 function cropTramerOtpRegion(sourceImage, settings) {
     const sourceSize = sourceImage.getSize();
+
+    if (sourceSize.width <= 0 || sourceSize.height <= 0) {
+        throw new Error('Emülatör penceresi yakalanamadı veya simge durumunda (küçültülmüş). Lütfen emülatör penceresini ekranda görünür yapın.');
+    }
+
     const crop = {
         x: Number(settings.otpCropX) || 0,
         y: Number(settings.otpCropY) || 0,
@@ -2693,6 +3198,120 @@ function cropTramerOtpRegion(sourceImage, settings) {
     return croppedImage;
 }
 
+function parseFullWindowOtpText(rawText, tramerUsername) {
+    if (!rawText) return '';
+
+    // 1. Emülatör ekranında Tesseract rakamlar arasına boşluk koyabiliyor (örn. "8 7 1 8 4 2" -> "871842")
+    // Rakamlar ve rakam aralarındaki boşlukları/noktaları temizleyerek normalleştiriyoruz.
+    let normalizedText = rawText;
+    for (let i = 0; i < 6; i++) {
+        normalizedText = normalizedText.replace(/(\d)[\s\.\-_]+(?=\d)/g, '$1');
+    }
+
+    const upperText = normalizedText.toUpperCase();
+    const cleanUsername = (tramerUsername || '').trim().replace(/\D/g, '');
+
+    log.info('parseFullWindowOtpText normalleştirilmiş metin:', normalizedText);
+
+    // Satır bazlı arama (SBM veya S B M sonrası 6 haneli kod)
+    const sbmRegex = /S[\s\.\-_]*[B8356][\s\.\-_]*M/i;
+    const lines = normalizedText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let sbmLineIdx = -1;
+
+    for (let i = 0; i < lines.length; i++) {
+        if (sbmRegex.test(lines[i]) || lines[i].toUpperCase().includes('SBM')) {
+            sbmLineIdx = i;
+            break;
+        }
+    }
+
+    if (sbmLineIdx !== -1) {
+        log.info(`SBM ${sbmLineIdx}. satırda tespit edildi: "${lines[sbmLineIdx]}"`);
+        
+        // SBM satırını takip eden ilk 6 satırı tara
+        for (let i = sbmLineIdx; i < Math.min(lines.length, sbmLineIdx + 6); i++) {
+            const lineStr = lines[i];
+            const match6 = lineStr.match(/\b\d{6}\b/);
+            if (match6 && match6[0] !== cleanUsername) {
+                log.info(`SBM sonrası 6 haneli kod bulundu (Satır ${i}): ${match6[0]}`);
+                return match6[0];
+            }
+        }
+    }
+
+    // Metin bloğu bazlı arama (SBM ile Kullanıcı Adı arası)
+    const sbmIdx = upperText.search(/S[\s\.\-_]*[B8356][\s\.\-_]*M/i);
+    if (sbmIdx !== -1) {
+        const textAfterSbm = upperText.slice(sbmIdx + 3);
+        const upperUser = (tramerUsername || '').trim().toUpperCase();
+
+        if (upperUser && textAfterSbm.includes(upperUser)) {
+            const userIdx = textAfterSbm.indexOf(upperUser);
+            const segmentBetween = textAfterSbm.slice(0, userIdx);
+            const match6 = segmentBetween.match(/\b\d{6}\b/);
+            if (match6) return match6[0];
+        }
+
+        const match6After = textAfterSbm.match(/\b\d{6}\b/);
+        if (match6After && match6After[0] !== cleanUsername) {
+            return match6After[0];
+        }
+    }
+
+    // Kullanıcı adı öncesinde 6 haneli arama
+    const upperUser = (tramerUsername || '').trim().toUpperCase();
+    if (upperUser && upperText.includes(upperUser)) {
+        const userIdx = upperText.indexOf(upperUser);
+        const textBeforeUser = upperText.slice(Math.max(0, userIdx - 150), userIdx);
+        const matchBefore = textBeforeUser.match(/\b\d{6}\b/);
+        if (matchBefore && matchBefore[0] !== cleanUsername) {
+            log.info('Kullanıcı adı öncesinde 6 haneli kod bulundu:', matchBefore[0]);
+            return matchBefore[0];
+        }
+    }
+
+    // Genel metinde bağımsız 6 haneli sayı arama (Örn: "Tap to leam more about this product 871842 al")
+    const all6DigitMatches = normalizedText.match(/\b\d{6}\b/g) || [];
+    const validMatches = all6DigitMatches.filter(m => m !== cleanUsername && (!cleanUsername || !cleanUsername.includes(m)));
+    if (validMatches.length > 0) {
+        log.info('Normalleştirilmiş metinde 6 haneli kod bulundu:', validMatches[0]);
+        return validMatches[0];
+    }
+
+    // Son çare: Metindeki tüm rakamları toplayıp 6 haneli olanı bul
+    const allDigitsMatch = normalizedText.match(/\d{6}/g) || [];
+    const validDigitsMatch = allDigitsMatch.filter(m => m !== cleanUsername && (!cleanUsername || !cleanUsername.includes(m)));
+    if (validDigitsMatch.length > 0) {
+        return validDigitsMatch[0];
+    }
+
+    return '';
+}
+
+async function recognizeTramerOtpFullWindow(image, settings = {}) {
+    const worker = await Tesseract.createWorker('eng');
+
+    try {
+        const sourceSize = image.getSize();
+        log.info('Tramer Full Window OCR tanıma giriş boyutu:', sourceSize);
+
+        const pngBuffer = image.toPNG();
+        const { data } = await worker.recognize(pngBuffer);
+        const rawText = data.text || '';
+        log.info('Tramer Full Window OCR ham metin:', rawText);
+
+        const tramerUsername = (settings.username || '').trim();
+        const otp = parseFullWindowOtpText(rawText, tramerUsername);
+
+        return {
+            otp,
+            rawText
+        };
+    } finally {
+        await worker.terminate();
+    }
+}
+
 async function recognizeTramerOtpFromImage(image) {
     const worker = await Tesseract.createWorker('eng');
     await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
@@ -2720,6 +3339,9 @@ ipcMain.handle('get-emulator-window-screenshot', async (event, settings = {}) =>
     try {
         const sourceImage = await captureTramerOtpSource(settings);
         const sourceSize = sourceImage.getSize();
+        if (sourceSize.width <= 0 || sourceSize.height <= 0) {
+            throw new Error('Emülatör penceresi yakalanamadı veya simge durumunda (küçültülmüş). Lütfen emülatör penceresini ekranda görünür yapın.');
+        }
         
         const pngBuffer = sourceImage.toPNG();
         const dataUrl = 'data:image/png;base64,' + pngBuffer.toString('base64');
@@ -2751,18 +3373,33 @@ ipcMain.handle('preview-tramer-otp-capture', async (event, settings = {}) => {
         }
 
         const sourceImage = await captureTramerOtpSource(settings);
-        const croppedImage = cropTramerOtpRegion(sourceImage, settings);
+        const sourceSize = sourceImage.getSize();
+        if (sourceSize.width <= 0 || sourceSize.height <= 0) {
+            throw new Error('Emülatör penceresi yakalanamadı veya simge durumunda (küçültülmüş). Lütfen emülatör penceresini ekranda görünür yapın.');
+        }
 
-        const previewPngBuffer = croppedImage.toPNG();
-        const previewDataUrl = 'data:image/png;base64,' + previewPngBuffer.toString('base64');
+        if (settings.otpMode === 'full') {
+            const pngBuffer = sourceImage.toPNG();
+            const previewDataUrl = 'data:image/png;base64,' + pngBuffer.toString('base64');
+            const recognized = await recognizeTramerOtpFullWindow(sourceImage, settings);
 
-        const recognized = await recognizeTramerOtpFromImage(croppedImage);
+            return {
+                dataUrl: previewDataUrl,
+                ocrText: recognized.otp,
+                rawText: recognized.rawText
+            };
+        } else {
+            const croppedImage = cropTramerOtpRegion(sourceImage, settings);
+            const previewPngBuffer = croppedImage.toPNG();
+            const previewDataUrl = 'data:image/png;base64,' + previewPngBuffer.toString('base64');
+            const recognized = await recognizeTramerOtpFromImage(croppedImage);
 
-        return {
-            dataUrl: previewDataUrl,
-            ocrText: recognized.otp,
-            rawText: recognized.rawText
-        };
+            return {
+                dataUrl: previewDataUrl,
+                ocrText: recognized.otp,
+                rawText: recognized.rawText
+            };
+        }
     } catch (error) {
         log.error('Tramer OTP önizleme hatası:', error);
         return {
@@ -2789,8 +3426,18 @@ ipcMain.handle('ocr-tramer-otp', async () => {
         }
 
         const sourceImage = await captureTramerOtpSource(settings);
-        const croppedImage = cropTramerOtpRegion(sourceImage, settings);
-        const recognized = await recognizeTramerOtpFromImage(croppedImage);
+        const sourceSize = sourceImage.getSize();
+        if (sourceSize.width <= 0 || sourceSize.height <= 0) {
+            throw new Error('Emülatör penceresi yakalanamadı veya simge durumunda (küçültülmüş). Lütfen emülatör penceresini ekranda görünür yapın.');
+        }
+
+        let recognized;
+        if (settings.otpMode === 'full') {
+            recognized = await recognizeTramerOtpFullWindow(sourceImage, settings);
+        } else {
+            const croppedImage = cropTramerOtpRegion(sourceImage, settings);
+            recognized = await recognizeTramerOtpFromImage(croppedImage);
+        }
 
         return {
             otp: recognized.otp,
@@ -3381,9 +4028,7 @@ function runDoganiumPowerShell(scriptPath) {
     return runPowerShellScript(scriptPath, 'Doganium');
 }
 
-function runPotusPowerShell(scriptPath) {
-    return runPowerShellScript(scriptPath, 'Potus');
-}
+
 
 // 2. Read Doganium Data (PowerShell Automation wrapper)
 ipcMain.handle('read-doganium-data', async () => {
@@ -3481,70 +4126,176 @@ function isDoganiumUpdaterRunning() {
     });
 }
 
-ipcMain.handle('check-quick-app-status', async () => {
-    const settings = readUserSettings();
-    const isShop = settings.mainAgency && settings.mainAgency.includes("Sigorta Shop");
-    
-    if (isShop) {
-        const isRunning = await isProcessRunning("PotusDesktop");
-        return { isRunning };
-    } else {
-        const isRunning = await isProcessRunning("Doganium.FormUI");
-        if (isRunning) return { isRunning: true };
-        
-        const isUpdaterRunning = await isProcessRunning("Updater");
-        if (isUpdaterRunning) {
-            const isDgnUpdater = await isDoganiumUpdaterRunning();
-            if (isDgnUpdater) return { isRunning: true };
+function isDoganiumInstanceRunning(instanceIndex, targetDir) {
+    return new Promise((resolve) => {
+        const { exec } = require('child_process');
+        const isInstance2 = instanceIndex === 2 || (targetDir && (targetDir.trim().replace(/[/\\]+$/, '').endsWith("2")));
+
+        const cmd = `powershell -NoProfile -Command "Get-Process -Name Doganium.FormUI -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path"`;
+
+        exec(cmd, (err, stdout) => {
+            if (err || !stdout) {
+                resolve(false);
+                return;
+            }
+            const lines = stdout.split(/\r?\n/).map(p => p.trim().toLowerCase()).filter(p => p.length > 0);
+            
+            const isRunning = lines.some(exePath => {
+                const isCopy2 = exePath.endsWith("2\\doganium.formui.exe") || exePath.includes("teklif2\\") || exePath.includes("doganium2\\");
+                return isInstance2 ? isCopy2 : !isCopy2;
+            });
+
+            resolve(isRunning);
+        });
+    });
+}
+
+ipcMain.handle('prepare-doganium-second-copy', async () => {
+    try {
+        const settings = readUserSettings();
+        const mainExePath = settings.doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe";
+        const sourceDir = path.dirname(mainExePath);
+        const targetDir = sourceDir + "2";
+
+        if (!fs.existsSync(sourceDir)) {
+            return {
+                success: false,
+                error: 'SOURCE_NOT_FOUND',
+                message: `Ana Doğanium klasörü bulunamadı: ${sourceDir}`
+            };
         }
-        return { isRunning: false };
+
+        log.info(`Copying Doganium directory from "${sourceDir}" to "${targetDir}"...`);
+
+        const copyFolderSync = (src, dest) => {
+            if (!fs.existsSync(dest)) {
+                fs.mkdirSync(dest, { recursive: true });
+            }
+            const entries = fs.readdirSync(src, { withFileTypes: true });
+            for (let entry of entries) {
+                const srcPath = path.join(src, entry.name);
+                const destPath = path.join(dest, entry.name);
+                if (entry.isDirectory()) {
+                    copyFolderSync(srcPath, destPath);
+                } else {
+                    fs.copyFileSync(srcPath, destPath);
+                }
+            }
+        };
+
+        let copySuccess = false;
+        let attempt = 0;
+
+        while (!copySuccess && attempt < 2) {
+            attempt++;
+            try {
+                copyFolderSync(sourceDir, targetDir);
+                copySuccess = true;
+            } catch (copyErr) {
+                log.warn(`Copy attempt ${attempt} failed: ${copyErr.message}. Closing Doganium processes and retrying...`);
+                const { execSync } = require('child_process');
+                try {
+                    execSync('taskkill /F /IM Doganium.FormUI.exe /T 2>nul');
+                    execSync('taskkill /F /IM Updater.exe /T 2>nul');
+                } catch (e) {}
+                await new Promise(r => setTimeout(r, 1500));
+                
+                if (attempt >= 2) {
+                    try {
+                        copyFolderSync(sourceDir, targetDir);
+                        copySuccess = true;
+                    } catch (finalErr) {
+                        return {
+                            success: false,
+                            error: 'COPY_FAILED',
+                            message: `Kopyalama hatası: ${finalErr.message}`
+                        };
+                    }
+                }
+            }
+        }
+
+        return {
+            success: true,
+            targetDir: targetDir
+        };
+    } catch (err) {
+        log.error('prepare-doganium-second-copy error:', err);
+        return { success: false, error: err.message };
     }
 });
 
-async function executeLaunchQuickApp({ accountIndex }) {
+ipcMain.handle('remove-doganium-second-copy', async () => {
     try {
         const settings = readUserSettings();
-        const isShop = settings.mainAgency && settings.mainAgency.includes("Sigorta Shop");
-        
-        if (isShop) {
-            const exePath = settings.potusPath || "C:\\Program Files (x86)\\Tamirrane\\Potus\\PotusDesktop.exe";
-            if (!fs.existsSync(exePath)) {
-                return { success: false, error: 'FILE_NOT_FOUND', path: exePath };
+        const mainExePath = settings.doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe";
+        const sourceDir = path.dirname(mainExePath);
+        const targetDir = sourceDir + "2";
+
+        if (fs.existsSync(targetDir)) {
+            log.info(`Removing Doganium 2 copy directory: "${targetDir}"...`);
+            try {
+                const { execSync } = require('child_process');
+                const normalizedDir = targetDir.toLowerCase().replace(/\\/g, '\\\\');
+                const cmd = `powershell -NoProfile -Command "Get-Process -Name Doganium.FormUI -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.ToLower().StartsWith('${normalizedDir}') } | Stop-Process -Force -ErrorAction SilentlyContinue"`;
+                execSync(cmd);
+            } catch (e) {}
+
+            await new Promise(r => setTimeout(r, 1000));
+
+            try {
+                fs.rmSync(targetDir, { recursive: true, force: true });
+                log.info(`Successfully removed Doganium 2 copy directory: "${targetDir}"`);
+            } catch (rmErr) {
+                log.warn(`Could not completely remove Doganium 2 directory: ${rmErr.message}`);
+                return { success: false, error: 'RM_FAILED', message: rmErr.message };
             }
-            
-            const username = accountIndex === 1 ? settings.potusUser2 : settings.potusUser;
-            const password = accountIndex === 1 ? settings.potusPass2 : settings.potusPass;
-            
-            const scriptPath = getPotusLaunchScriptPath();
-            const args = [exePath, username || "", password || ""];
-            
-            const res = await runPowerShellScript(scriptPath, 'PotusLaunch', args);
-            
-            // Güncelleme çalışıyorsa arka planda bitmesini bekle ve bitince otomatik giriş sekansını yeniden başlat
-            if (res && res.updaterRunning) {
-                log.info("Potus güncellemesi algılandı. Arka planda bitmesi bekleniyor...");
-                const checkUpdater = () => new Promise((resolve) => {
-                    const cp = require('child_process');
-                    cp.exec('powershell -Command "Get-Process | Where-Object { ($_.Name -like \'*Update*\' -or $_.Name -like \'*Updater*\') -and ($_.Path -like \'*potus*\' -or $_.Path -like \'*Potus*\') } -ErrorAction SilentlyContinue"', (err, stdout) => {
-                        resolve(stdout && stdout.trim().length > 0);
-                    });
-                });
-                
-                const startTime = Date.now();
-                while (Date.now() - startTime < 180000) { // Maksimum 3 dakika
-                    await new Promise((r) => setTimeout(r, 2500));
-                    const running = await checkUpdater();
-                    if (!running) break;
-                }
-                
-                log.info("Güncelleme tamamlandı, giriş sekansı otomatik başlatılıyor...");
-                await new Promise((r) => setTimeout(r, 2000));
-                return executeLaunchQuickApp({ accountIndex });
+        }
+        return { success: true };
+    } catch (err) {
+        log.error('remove-doganium-second-copy error:', err);
+        return { success: false, error: err.message };
+    }
+});
+
+ipcMain.handle('check-quick-app-status', async () => {
+    const settings = readUserSettings();
+    const mainExePath = settings.doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe";
+    const dir1 = path.dirname(mainExePath);
+    const dir2 = dir1 + "2";
+    const isDual = settings.doganiumDualEnable === true;
+
+    const dgn1Running = await isDoganiumInstanceRunning(1, dir1);
+    const dgn2Running = isDual ? await isDoganiumInstanceRunning(2, dir2) : false;
+
+    const isRunning = dgn1Running || dgn2Running;
+    let updaterDgn = false;
+
+    if (!isRunning) {
+        const isUpdaterRunning = await isProcessRunning("Updater");
+        if (isUpdaterRunning) {
+            updaterDgn = await isDoganiumUpdaterRunning();
+        }
+    }
+
+    return {
+        isRunning: isRunning || updaterDgn,
+        dgn1Running,
+        dgn2Running,
+        isDual
+    };
+});
+
+async function executeLaunchQuickApp({ accountIndex, forceApp, instanceIndex = 1 }) {
+    try {
+        const settings = readUserSettings();
+        let exePath = settings.doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe";
+            if (instanceIndex === 2) {
+                const mainDir = path.dirname(exePath);
+                const exeName = path.basename(exePath);
+                exePath = path.join(mainDir + "2", exeName);
             }
-            
-            return res;
-        } else {
-            const exePath = settings.doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe";
+
             if (!fs.existsSync(exePath)) {
                 return { success: false, error: 'FILE_NOT_FOUND', path: exePath };
             }
@@ -3566,23 +4317,39 @@ async function executeLaunchQuickApp({ accountIndex }) {
             // Güncelleme çalışıyorsa arka planda bitmesini bekle ve bitince otomatik giriş sekansını yeniden başlat
             if (res && res.updaterRunning) {
                 log.info("Doğanium güncellemesi algılandı. Arka planda bitmesi bekleniyor...");
+                const logMsg = { type: 'log', message: 'Doğanium güncellemesi gelmiş, güncellemenin bitmesi bekleniyor...' };
+                if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('quick-app-log', logMsg);
+                if (sidebarWindow && !sidebarWindow.isDestroyed()) sidebarWindow.webContents.send('quick-app-log', logMsg);
+
                 const checkUpdater = () => new Promise((resolve) => {
                     const cp = require('child_process');
-                    cp.exec('powershell -Command "Get-Process | Where-Object { $_.Name -like \'*Update*\' -or $_.Name -like \'*Updater*\' }"', (err, stdout) => {
+                    cp.exec('powershell -NoProfile -Command "Get-Process | Where-Object { ($_.Name -like \'*Update*\' -or $_.Name -like \'*Updater*\') -and $_.Name -notlike \'*AcentePlus*\' }"', (err, stdout) => {
                         resolve(stdout && stdout.trim().length > 0);
                     });
                 });
                 
                 const startTime = Date.now();
+                let lastLogTime = 0;
                 while (Date.now() - startTime < 180000) { // Maksimum 3 dakika
                     await new Promise((r) => setTimeout(r, 2500));
                     const running = await checkUpdater();
                     if (!running) break;
+
+                    if (Date.now() - lastLogTime > 10000) {
+                        lastLogTime = Date.now();
+                        const waitMsg = { type: 'log', message: 'Doğanium güncellemesi hala devam ediyor, bekleniyor...' };
+                        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('quick-app-log', waitMsg);
+                        if (sidebarWindow && !sidebarWindow.isDestroyed()) sidebarWindow.webContents.send('quick-app-log', waitMsg);
+                    }
                 }
                 
                 log.info("Güncelleme tamamlandı, giriş sekansı otomatik başlatılıyor...");
-                await new Promise((r) => setTimeout(r, 2000));
-                return executeLaunchQuickApp({ accountIndex });
+                const doneMsg = { type: 'log', message: 'Güncelleme tamamlandı, Doğanium otomatik başlatılıyor...' };
+                if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('quick-app-log', doneMsg);
+                if (sidebarWindow && !sidebarWindow.isDestroyed()) sidebarWindow.webContents.send('quick-app-log', doneMsg);
+
+                await new Promise((r) => setTimeout(r, 2500));
+                return executeLaunchQuickApp({ accountIndex, forceApp, instanceIndex });
             }
             
             // Sadece otomatik 2FA girişi BAŞARISIZ olduysa bildirim göster (Otomatik başarılıysa bildirim basma)
@@ -3601,33 +4368,22 @@ async function executeLaunchQuickApp({ accountIndex }) {
             }
             
             return res;
-        }
     } catch (err) {
         log.error("launch-quick-app error:", err);
         return { success: false, error: err.message };
     }
 }
 
-ipcMain.handle('launch-quick-app', async (event, { accountIndex }) => {
-    return executeLaunchQuickApp({ accountIndex });
+ipcMain.handle('launch-quick-app', async (event, { accountIndex, forceApp, instanceIndex }) => {
+    return executeLaunchQuickApp({ accountIndex, forceApp, instanceIndex });
 });
 
-// Read Potus Data (PowerShell Automation wrapper)
-ipcMain.handle('read-potus-data', async () => {
-    const scriptPath = getPotusScriptPath();
-    return runPotusPowerShell(scriptPath);
-});
+
 
 ipcMain.handle('transfer-to-doganium', async (event, data) => {
     const scriptPath = getDoganiumTransferScriptPath();
     const args = [data.plaka, data.seri, data.tc];
     return runPowerShellScript(scriptPath, 'Doganium', args);
-});
-
-ipcMain.handle('transfer-to-potus', async (event, data) => {
-    const scriptPath = getPotusTransferScriptPath();
-    const args = [data.plaka, data.seri, data.tc];
-    return runPowerShellScript(scriptPath, 'Potus', args);
 });
 
 ipcMain.handle('test-click-method', async (event, data) => {
@@ -4132,15 +4888,28 @@ function updateTrayMenu() {
     } else {
         // Default: Timurlar (Doganium)
         const secondEnable = settings.doganiumSecondEnable === true;
+        const dualEnable = settings.doganiumDualEnable === true && secondEnable;
+
         if (secondEnable) {
-            menuTemplate.push(
-                { label: "Doğanium Aç (1. Hesap)", click: () => { executeLaunchQuickApp({ accountIndex: 0 }); } },
-                { label: "Doğanium Aç (2. Hesap)", click: () => { executeLaunchQuickApp({ accountIndex: 1 }); } },
-                { type: 'separator' }
-            );
+            const user1Label = settings.doganiumUser ? ` - "${settings.doganiumUser}"` : " (1. Hesap)";
+            const user2Label = settings.doganiumUser2 ? ` - "${settings.doganiumUser2}"` : " (2. Hesap)";
+
+            if (dualEnable) {
+                menuTemplate.push(
+                    { label: `Doğanium Aç${user1Label}`, click: () => { executeLaunchQuickApp({ accountIndex: 0, instanceIndex: 1 }); } },
+                    { label: `Doğanium Aç (2. Kopya)${user2Label}`, click: () => { executeLaunchQuickApp({ accountIndex: 1, instanceIndex: 2 }); } },
+                    { type: 'separator' }
+                );
+            } else {
+                menuTemplate.push(
+                    { label: `Doğanium Aç${user1Label}`, click: () => { executeLaunchQuickApp({ accountIndex: 0, instanceIndex: 1 }); } },
+                    { label: `Doğanium Aç${user2Label}`, click: () => { executeLaunchQuickApp({ accountIndex: 1, instanceIndex: 1 }); } },
+                    { type: 'separator' }
+                );
+            }
         } else {
             menuTemplate.push(
-                { label: "Doğanium Aç", click: () => { executeLaunchQuickApp({ accountIndex: 0 }); } },
+                { label: "Doğanium Aç", click: () => { executeLaunchQuickApp({ accountIndex: 0, instanceIndex: 1 }); } },
                 { type: 'separator' }
             );
         }

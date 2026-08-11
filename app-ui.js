@@ -85,6 +85,7 @@ const DEBUG_MODE = false;
 let tramerTabs = [];
 let tramerTabCounter = 0;
 let activeTramerTabId = null;
+let tramerSimplificationUserRules = [];
 let tramerLoginInProgress = false;
 let tramerLoginRetryTimer = null;
 
@@ -238,7 +239,7 @@ function showNotification(message, type = 'success') {
       else if (type === 'error' || type === 'danger') icon = 'circle-exclamation';
 
       el.innerHTML = `<i class="fa-solid fa-${icon} me-1"></i>${message}`;
-      
+
       if (type === 'success') {
         el.className = 'p-2 mt-auto alert-success-custom';
       } else if (type === 'warning') {
@@ -248,7 +249,7 @@ function showNotification(message, type = 'success') {
       } else {
         el.className = 'p-2 mt-auto alert-error-custom';
       }
-      
+
       clearTimeout(el._hideTimer);
       el._hideTimer = setTimeout(() => {
         el.innerHTML = '';
@@ -261,62 +262,62 @@ function showNotification(message, type = 'success') {
 // Override global window.alert to forward to our custom notification area
 window.alert = function (message) {
   const msg = String(message).toLowerCase();
-  
+
   // Smart categorizer
   let type = 'info';
   if (
-    msg.includes('başarılı') || 
-    msg.includes('harika') || 
-    msg.includes('kopyalandı') || 
-    msg.includes('kaydedildi') || 
-    msg.includes('tamamlandı') || 
-    msg.includes('oturum açıldı') || 
-    msg.includes('✓') || 
+    msg.includes('başarılı') ||
+    msg.includes('harika') ||
+    msg.includes('kopyalandı') ||
+    msg.includes('kaydedildi') ||
+    msg.includes('tamamlandı') ||
+    msg.includes('oturum açıldı') ||
+    msg.includes('✓') ||
     msg.includes('başarıyla')
   ) {
     type = 'success';
   } else if (
-    msg.includes('hata') || 
-    msg.includes('başarısız') || 
-    msg.includes('failed') || 
-    msg.includes('error') || 
-    msg.includes('bulunamadı') || 
-    msg.includes('yüklenemedi') || 
-    msg.includes('şifre yanlış') || 
-    msg.includes('✗') || 
-    msg.includes('geersiz') || 
+    msg.includes('hata') ||
+    msg.includes('başarısız') ||
+    msg.includes('failed') ||
+    msg.includes('error') ||
+    msg.includes('bulunamadı') ||
+    msg.includes('yüklenemedi') ||
+    msg.includes('şifre yanlış') ||
+    msg.includes('✗') ||
+    msg.includes('geersiz') ||
     msg.includes('geçersiz')
   ) {
     type = 'error';
   } else if (
-    msg.includes('lütfen') || 
-    msg.includes('bekleyin') || 
-    msg.includes('uyarı') || 
-    msg.includes('seçiniz') || 
-    msg.includes('dikkat') || 
+    msg.includes('lütfen') ||
+    msg.includes('bekleyin') ||
+    msg.includes('uyarı') ||
+    msg.includes('seçiniz') ||
+    msg.includes('dikkat') ||
     msg.includes('tavsiye') ||
     msg.includes('istiyor')
   ) {
     type = 'warning';
   }
-  
+
   showNotification(message, type);
 };
 
 // Gama Kontrol Modal Fonksiyonları
-window.showGammaModal = function() {
+window.showGammaModal = function () {
   const modal = document.getElementById("gamma-control-modal");
   if (modal) modal.classList.add("show");
 };
 
-window.closeGammaModal = function() {
+window.closeGammaModal = function () {
   const modal = document.getElementById("gamma-control-modal");
   if (modal) modal.classList.remove("show");
 };
 
-window.setGammaLevel = function(level) {
+window.setGammaLevel = function (level) {
   ipcRenderer.send("set-gamma", level);
-  
+
   let label = "Normal Seviye";
   if (level === "day") label = "Gündüz Modu (Yüksek Gama)";
   else if (level === "night") label = "Gece Modu (Düşük Gama)";
@@ -324,6 +325,158 @@ window.setGammaLevel = function(level) {
   showNotification(`Ekran gaması ${label} olarak ayarlandı.`, "success");
   closeGammaModal();
 };
+
+// ---- RAM CLEANER & MEMORY OPTIMIZER UI FUNCTIONS ----
+let ramStatusUpdateInterval = null;
+
+async function updateRamStatusUI() {
+  try {
+    const status = await ipcRenderer.invoke("get-ram-status");
+    if (!status) return;
+
+    const usedPercentEl = document.getElementById("ram-used-percent-text");
+    const usedMbEl = document.getElementById("ram-used-mb-text");
+    const freeMbEl = document.getElementById("ram-free-mb-text");
+    const totalMbEl = document.getElementById("ram-total-mb-text");
+    const progressBarEl = document.getElementById("ram-usage-progress-bar");
+    const barLabelEl = document.getElementById("ram-bar-label");
+
+    if (usedPercentEl) usedPercentEl.textContent = `%${status.usedPercent}`;
+    if (usedMbEl) usedMbEl.textContent = `${(status.usedMemMB / 1024).toFixed(1)} GB (${status.usedMemMB} MB)`;
+    if (freeMbEl) freeMbEl.textContent = `${(status.freeMemMB / 1024).toFixed(1)} GB (${status.freeMemMB} MB)`;
+    if (totalMbEl) totalMbEl.textContent = `${(status.totalMemMB / 1024).toFixed(1)} GB (${status.totalMemMB} MB)`;
+
+    if (progressBarEl) {
+      progressBarEl.style.width = `${status.usedPercent}%`;
+      if (status.usedPercent > 85) {
+        progressBarEl.className = "progress-bar progress-bar-striped progress-bar-animated bg-danger";
+      } else if (status.usedPercent > 70) {
+        progressBarEl.className = "progress-bar progress-bar-striped progress-bar-animated bg-warning";
+      } else {
+        progressBarEl.className = "progress-bar progress-bar-striped progress-bar-animated bg-info";
+      }
+    }
+    if (barLabelEl) barLabelEl.textContent = `%${status.usedPercent}`;
+
+    const headerRamText = document.getElementById("header-ram-usage-text");
+    if (headerRamText) {
+      headerRamText.textContent = `RAM: %${status.usedPercent}`;
+    }
+
+    const cpuCoresEl = document.getElementById("sys-cpu-cores");
+    if (cpuCoresEl && window.navigator) {
+      cpuCoresEl.textContent = `${window.navigator.hardwareConcurrency || 4} Çekirdek (Logical Processors)`;
+    }
+  } catch (err) {
+    console.error("updateRamStatusUI error:", err);
+  }
+}
+
+// Initial RAM status update on application launch
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(() => {
+    updateRamStatusUI();
+    setInterval(updateRamStatusUI, 15000);
+  }, 1000);
+});
+
+async function runRamCleanerManual() {
+  const btn = document.getElementById("btn-run-ram-clean");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Temizleniyor...';
+  }
+
+  try {
+    const res = await ipcRenderer.invoke("clean-ram-memory");
+    if (res && res.success) {
+      showNotification(`RAM Temizliği Başarılı! Yaklaşık ${res.freedMB} MB bellek serbest bırakıldı.`, "success");
+      
+      const lastText = document.getElementById("ram-last-cleaned-text");
+      const lastTime = document.getElementById("ram-last-cleaned-time");
+      if (lastText) {
+        lastText.innerHTML = `Son manuel temizleme: <strong class="text-success">${res.freedMB} MB</strong> bellek geri kazanıldı. (Mevcut Doluluk: %${res.usedPercent})`;
+      }
+      if (lastTime) {
+        const now = new Date();
+        lastTime.textContent = now.toLocaleTimeString("tr-TR");
+      }
+      await updateRamStatusUI();
+    } else {
+      showNotification("RAM temizleme sırasında bir sorun oluştu.", "error");
+    }
+  } catch (err) {
+    console.error("runRamCleanerManual error:", err);
+    showNotification("RAM temizleme hatası: " + err.message, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-broom me-2"></i>Şimdi RAM\'i Temizle';
+    }
+  }
+}
+
+function toggleAutoRamCleanControls(enabled) {
+  const intervalEl = document.getElementById("auto-ram-clean-interval");
+  const thresholdEl = document.getElementById("auto-ram-clean-threshold");
+  if (intervalEl) intervalEl.disabled = !enabled;
+  if (thresholdEl) thresholdEl.disabled = !enabled;
+}
+
+async function loadRamCleanerSettingsUI() {
+  try {
+    const settings = await ipcRenderer.invoke("get-user-settings");
+    const enableCheck = document.getElementById("auto-ram-clean-enable");
+    const intervalSelect = document.getElementById("auto-ram-clean-interval");
+    const thresholdSelect = document.getElementById("auto-ram-clean-threshold");
+
+    if (enableCheck) enableCheck.checked = Boolean(settings.autoRamCleanEnabled);
+    if (intervalSelect) intervalSelect.value = String(settings.autoRamCleanIntervalMinutes || 30);
+    if (thresholdSelect) thresholdSelect.value = String(settings.autoRamCleanThresholdPercent ?? 80);
+
+    toggleAutoRamCleanControls(Boolean(settings.autoRamCleanEnabled));
+  } catch (err) {
+    console.error("loadRamCleanerSettingsUI error:", err);
+  }
+}
+
+async function saveRamCleanerSettingsUI() {
+  try {
+    const enableCheck = document.getElementById("auto-ram-clean-enable");
+    const intervalSelect = document.getElementById("auto-ram-clean-interval");
+    const thresholdSelect = document.getElementById("auto-ram-clean-threshold");
+
+    const currentSettings = await ipcRenderer.invoke("get-user-settings");
+    const updatedSettings = {
+      ...currentSettings,
+      autoRamCleanEnabled: enableCheck ? enableCheck.checked : false,
+      autoRamCleanIntervalMinutes: intervalSelect ? Number(intervalSelect.value) : 30,
+      autoRamCleanThresholdPercent: thresholdSelect ? Number(thresholdSelect.value) : 80
+    };
+
+    const res = await ipcRenderer.invoke("save-user-settings", updatedSettings);
+    if (res && res.success) {
+      showNotification("Otomatik RAM Temizleyici ayarları başarıyla kaydedildi.", "success");
+    } else {
+      showNotification("Ayarlar kaydedilirken hata oluştu.", "error");
+    }
+  } catch (err) {
+    console.error("saveRamCleanerSettingsUI error:", err);
+    showNotification("Ayar kaydetme hatası: " + err.message, "error");
+  }
+}
+
+// Auto RAM clean event from main process
+ipcRenderer.on("ram-auto-cleaned", (event, res) => {
+  if (res && res.freedMB) {
+    showNotification(`Otomatik RAM Temizleyici: ${res.freedMB} MB bellek serbest bırakıldı. (Doluluk: %${res.usedPercent})`, "info");
+    const araclarPage = document.getElementById("araclar-page");
+    if (araclarPage && araclarPage.style.display !== "none") {
+      updateRamStatusUI();
+    }
+  }
+});
+
 
 // Settings
 async function loadSettings() {
@@ -351,11 +504,17 @@ async function saveSettings() {
 }
 
 function getTramerOtpSettings() {
+  const fullModeEl = document.getElementById("tramer-otp-mode-full");
+  const otpMode = fullModeEl && fullModeEl.checked ? "full" : "crop";
   return {
     useEmulator: document.getElementById("tramer-use-emulator").checked,
+    otpMode: otpMode,
     otpWindowTitle: document
       .getElementById("tramer-otp-window-title")
       .value.trim(),
+    username: document.getElementById("tramer-username")
+      ? document.getElementById("tramer-username").value.trim()
+      : "",
     otpCropX: Number(document.getElementById("tramer-otp-crop-x").value) || 0,
     otpCropY: Number(document.getElementById("tramer-otp-crop-y").value) || 0,
     otpCropWidth:
@@ -363,6 +522,25 @@ function getTramerOtpSettings() {
     otpCropHeight:
       Number(document.getElementById("tramer-otp-crop-height").value) || 0,
   };
+}
+
+function toggleTramerOtpModeUI() {
+  const fullModeEl = document.getElementById("tramer-otp-mode-full");
+  const isFull = fullModeEl && fullModeEl.checked;
+  const cropInputsCol = document.getElementById("tramer-otp-crop-inputs-col");
+  const cropSelectorContainer = document.getElementById("otp-crop-selector-container");
+  const helpText = document.getElementById("tramer-otp-mode-help-text");
+
+  if (cropInputsCol) cropInputsCol.style.display = isFull ? "none" : "block";
+  if (isFull && cropSelectorContainer) cropSelectorContainer.style.display = "none";
+
+  if (helpText) {
+    if (isFull) {
+      helpText.innerHTML = "<strong>Tam Pencere OCR Etkin:</strong> Emülatör penceresinin tamamı okutulur. <code>SBM</code> başlığı ile <code>Tramer Kullanıcı Adı</code> arasındaki 6 haneli şifre otomatik tespit edilir.";
+    } else {
+      helpText.innerHTML = "<strong>Kırpma Alanı (Manuel Koordinat) Etkin:</strong> Belirlediğiniz piksel koordinatlarındaki bölge kırpılarak yalnızca o alandaki 6 haneli kod okunur.";
+    }
+  }
 }
 
 function toggleTramerOtpSettings() {
@@ -373,14 +551,15 @@ function toggleTramerOtpSettings() {
   const previewText = document.getElementById("tramer-otp-preview-text");
 
   otpGroup.style.display = useEmulator ? "flex" : "none";
-  previewButton.disabled = !useEmulator;
+  if (previewButton) previewButton.disabled = !useEmulator;
   previewImage.style.display = "none";
   previewImage.removeAttribute("src");
 
   if (!useEmulator) {
     previewText.textContent = "Emülatör kullanımı kapalı. Ayarları açın.";
   } else {
-    previewText.textContent = "Önizleme için “Önizle”ye basın.";
+    previewText.textContent = "Önizleme için “Önizle”ye veya “Pencereyi Getir / Önizle”ye basın.";
+    toggleTramerOtpModeUI();
   }
 }
 
@@ -424,6 +603,12 @@ async function loadTramerSettings() {
   if (autoOpenEl) {
     autoOpenEl.checked = Boolean(settings.autoOpenTramerOnStartup);
   }
+  const isFullMode = settings.otpMode === "full";
+  const cropRadio = document.getElementById("tramer-otp-mode-crop");
+  const fullRadio = document.getElementById("tramer-otp-mode-full");
+  if (cropRadio) cropRadio.checked = !isFullMode;
+  if (fullRadio) fullRadio.checked = isFullMode;
+
   document.getElementById("tramer-otp-window-title").value =
     settings.otpWindowTitle || "";
   document.getElementById("tramer-otp-crop-x").value = settings.otpCropX ?? 0;
@@ -436,6 +621,23 @@ async function loadTramerSettings() {
   const defMethodEl = document.getElementById("tramer-default-query-method");
   if (defMethodEl) defMethodEl.value = settings.defaultQueryMethod || "";
   toggleTramerOtpSettings();
+
+  // Sütun Gizleme ve Sadeleştirme Ayarları
+  document.getElementById("tramer-hide-sbm-no").checked = Boolean(settings.hideSbmPoliceNo);
+  document.getElementById("tramer-hide-zeyil-turu").checked = Boolean(settings.hideZeyilTuru);
+  document.getElementById("tramer-hide-sirket-zeyil-turu").checked = Boolean(settings.hideSirketZeyilTuru);
+  document.getElementById("tramer-hide-zeyil-tanzim-tarihi").checked = Boolean(settings.hideZeyilTanzimTarihi);
+  document.getElementById("tramer-hide-arac-bilgileri").checked = Boolean(settings.hideAracBilgileri);
+
+  const enableSimp = Boolean(settings.enableTramerSimplification);
+  document.getElementById("tramer-enable-simplification").checked = enableSimp;
+
+  if (Array.isArray(settings.systemRules) && settings.systemRules.length > 0) {
+    systemSimplificationRules = settings.systemRules;
+  }
+  tramerSimplificationUserRules = settings.tramerSimplificationUserRules || [];
+  renderSimplificationRules(tramerSimplificationUserRules);
+  toggleSimplificationRulesSection();
   // Apply saved dark mode preference
   try {
     const dark = Boolean(settings.darkMode);
@@ -468,17 +670,298 @@ async function loadTramerSettings() {
   }
 }
 
-async function previewTramerOtpCapture(isInteractive = false) {
+const DEFAULT_SIMPLIFICATION_RULES = [
+  { target: "MOTORLU TAŞITLR İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M." },
+  { target: "MOTORLU TAŞITLAR İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M." },
+  { target: "MOTORLU TAŞITLR İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M." },
+  { target: "MOTORLU TAŞITLAR İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M." },
+  { target: "MOTORLU TAŞITLR İ.M.M.", replacement: "İ.M.M." },
+  { target: "MOTORLU TAŞITLAR İ.M.M.", replacement: "İ.M.M." },
+  { target: "Karayolları Motorlu Araçlar Zorunlu Mali Sorumluluk (Trafik Sigortası)", replacement: "TRAFİK" },
+  { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK SİGORTASI", replacement: "TRAFİK" },
+  { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK", replacement: "TRAFİK" },
+  { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU SİGORTASI", replacement: "TRAFİK" },
+  { target: "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU", replacement: "TRAFİK" },
+  { target: "KARAYOLU YOLCU TAŞIMACILIĞI ZORUNLU KOLTUK FERDİ KAZA SİG. POLİÇESİ", replacement: "Z.K.F.K.S." },
+  { target: "BENİM ARABAM-OTOMOBİL", replacement: "KASKO - (BENİM ARABAM)" },
+  { target: "ZORUNLU KARAYOLU MALİ MESULİYET", replacement: "TRAFİK" },
+  { target: "TR1 - 2009 TRAFİK/ARTI TRAFİK", replacement: "TRAFİK / ARTI TRAFİK" },
+  { target: "TR1 - 2009 TRAFİK/ARTI TR", replacement: "TRAFİK / ARTI TRAFİK" },
+  { target: "MAKSİMUM KASKO SİGORTASI", replacement: "KASKO - (MAKSİMUM)" },
+  { target: "MAKSİMUM KASKO", replacement: "KASKO - (MAKSİMUM)" },
+  { target: "Birleşik Paket (1.0)", replacement: "KASKO - (BİRLEŞİK 1.0)" },
+  { target: "BİRLEŞİK KASKO", replacement: "KASKO - (BİRLEŞİK)" },
+  { target: "ZORUNLU MALİ SORUMLULUK", replacement: "TRAFİK" },
+  { target: "TRAFİK SİGORTA POLİÇESİ", replacement: "TRAFİK" },
+  { target: "TRAFİK SİGORTASI", replacement: "TRAFİK" },
+  { target: "KARAYOLLARI TRAFİK", replacement: "TRAFİK" },
+  { target: "Trafik 408", replacement: "TRAFİK" },
+  { target: "KM-Kasko", replacement: "KASKO" },
+  { target: "KASKO SİGORTASI", replacement: "KASKO" },
+  { target: "İHTİYARİ MALİ SORUMLULUK", replacement: "İ.M.M." },
+  { target: "IHTIYARI MALI MESULIYET", replacement: "İ.M.M." },
+  { target: "İHTİYARİ MALİ MESULİYET", replacement: "İ.M.M." },
+  { target: "TRAFIK", replacement: "TRAFİK" }
+];
 
+function toggleSimplificationRulesSection() {
+  const checkbox = document.getElementById("tramer-enable-simplification");
+  const section = document.getElementById("tramer-simplification-rules-section");
+  if (checkbox && section)
+    section.style.display = checkbox.checked ? "block" : "none";
+}
+
+
+let systemSimplificationRules = [];
+
+function renderSimplificationRules(userRules) {
+  const tbody = document.getElementById("tramer-simplification-rules-body");
+  if (!tbody) return;
+
+  tbody.innerHTML = "";
+
+  const sysRules = (systemSimplificationRules && systemSimplificationRules.length > 0)
+    ? systemSimplificationRules
+    : DEFAULT_SIMPLIFICATION_RULES;
+
+  // Render system rules
+  sysRules.forEach((rule) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${rule.target}</td>
+      <td class="fw-semibold text-info">${rule.replacement}</td>
+      <td style="text-align: center;"><span class="badge bg-secondary">Sistem</span></td>
+      <td style="text-align: center;">
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" disabled title="Sistem kuralları silinemez">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Render user custom rules
+  userRules.forEach((rule, index) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${rule.target}</td>
+      <td class="fw-semibold text-success">${rule.replacement}</td>
+      <td style="text-align: center;"><span class="badge bg-success">Kullanıcı</span></td>
+      <td style="text-align: center;">
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removeCustomSimplificationRule(${index})" title="Kuralı Sil">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function addCustomSimplificationRule() {
+  const targetEl = document.getElementById("tramer-new-rule-target");
+  const replacementEl = document.getElementById("tramer-new-rule-replacement");
+
+  if (!targetEl || !replacementEl) return;
+
+  const target = targetEl.value.trim();
+  let replacement = replacementEl.value.trim();
+
+  if (!target) {
+    showNotification("Aranacak kelime boş olamaz.", "warning");
+    return;
+  }
+
+  if (!replacement) {
+    showNotification("Kısaltma/Yeni hal boş olamaz.", "warning");
+    return;
+  }
+
+  // Format replacement to uppercase (max 25 chars)
+  replacement = replacement.toLocaleUpperCase('tr-TR');
+  if (replacement.length > 25) {
+    showNotification("Kısaltma en fazla 25 karakter olmalıdır.", "warning");
+    return;
+  }
+
+  // Check if target is already in custom list
+  const alreadyExists = tramerSimplificationUserRules.some(
+    (rule) => rule.target.toLocaleLowerCase('tr-TR') === target.toLocaleLowerCase('tr-TR')
+  );
+  if (alreadyExists) {
+    showNotification("Bu kelime için zaten bir kural tanımlanmış.", "warning");
+    return;
+  }
+
+  tramerSimplificationUserRules.push({
+    target: target,
+    replacement: replacement
+  });
+
+  // Clear inputs
+  targetEl.value = "";
+  replacementEl.value = "";
+
+  // Render again
+  renderSimplificationRules(tramerSimplificationUserRules);
+  showNotification("Yeni kural listeye eklendi. Aktifleşmesi için Ayarları Kaydet butonuna basın.", "info");
+}
+
+function removeCustomSimplificationRule(index) {
+  if (index >= 0 && index < tramerSimplificationUserRules.length) {
+    tramerSimplificationUserRules.splice(index, 1);
+    renderSimplificationRules(tramerSimplificationUserRules);
+    showNotification("Kural listeden kaldırıldı. Ayarları Kaydet butonuna basarak kaydedebilirsiniz.", "info");
+  }
+}
+
+// CRITICAL / DO NOT REMOVE: Tramer table text simplification, safe column hiding, and row dblclick event preservation.
+async function applyTramerSimplificationToWebview(webview) {
+  if (!webview || typeof webview.executeJavaScript !== 'function') return;
+
+  try {
+    const settings = await ipcRenderer.invoke("get-tramer-settings");
+    if (!settings) return;
+
+    const sysRules = (systemSimplificationRules && systemSimplificationRules.length > 0)
+      ? systemSimplificationRules
+      : (typeof DEFAULT_SIMPLIFICATION_RULES !== 'undefined' ? DEFAULT_SIMPLIFICATION_RULES : []);
+    const userRules = tramerSimplificationUserRules || [];
+    const allRules = [...sysRules, ...userRules];
+
+    const config = {
+      enableSimplification: Boolean(settings.enableTramerSimplification),
+      hideSbmPoliceNo: Boolean(settings.hideSbmPoliceNo),
+      hideZeyilTuru: Boolean(settings.hideZeyilTuru),
+      hideSirketZeyilTuru: Boolean(settings.hideSirketZeyilTuru),
+      hideZeyilTanzimTarihi: Boolean(settings.hideZeyilTanzimTarihi),
+      hideAracBilgileri: Boolean(settings.hideAracBilgileri),
+      rules: allRules
+    };
+
+    const script = `(function() {
+      let currentConfig = ${JSON.stringify(config)};
+
+      if (window.__tramerSimplificationInjected) {
+        if (typeof window.__applyTramerSimplificationNow === 'function') {
+          window.__applyTramerSimplificationNow(currentConfig);
+        }
+        return;
+      }
+      window.__tramerSimplificationInjected = true;
+
+      window.__applyTramerSimplificationNow = function(cfg) {
+        if (cfg) currentConfig = cfg;
+        runSimplification();
+      };
+
+      function runSimplification() {
+        if (!document || !document.body) return;
+
+        // 1. Text Simplification (Product names -> TRAFİK, İ.M.M., KASKO, etc.)
+        if (currentConfig.enableSimplification && currentConfig.rules && currentConfig.rules.length > 0) {
+          const tables = document.querySelectorAll('table');
+          tables.forEach(table => {
+            const cells = table.querySelectorAll('td, th');
+            cells.forEach(cell => {
+              if (cell.childElementCount > 2) return;
+              let text = (cell.innerText || cell.textContent || '').trim();
+              if (!text) return;
+
+              currentConfig.rules.forEach(rule => {
+                if (rule.target && rule.replacement) {
+                  const targetLower = rule.target.trim().toLowerCase();
+                  const cellTextLower = text.toLowerCase();
+                  if (cellTextLower === targetLower || cellTextLower.includes(targetLower)) {
+                    const textNode = Array.from(cell.childNodes).find(n => n.nodeType === 3 && n.nodeValue && n.nodeValue.trim());
+                    if (textNode) {
+                      textNode.nodeValue = rule.replacement;
+                    } else if (cell.children.length === 0) {
+                      cell.textContent = rule.replacement;
+                    }
+                  }
+                }
+              });
+            });
+          });
+        }
+
+        // 2. Safe Column Hiding without breaking DOM indices or row dblclick events
+        const columnHideTargets = [];
+        if (currentConfig.hideSbmPoliceNo) columnHideTargets.push(['sbm poliçe', 'sbm no', 'sbm poliçe no']);
+        if (currentConfig.hideZeyilTuru) columnHideTargets.push(['zeyil türü', 'zeyil tipi']);
+        if (currentConfig.hideSirketZeyilTuru) columnHideTargets.push(['şirket zeyil', 'şirket zeyil türü']);
+        if (currentConfig.hideZeyilTanzimTarihi) columnHideTargets.push(['zeyil tanzim', 'tanzim tarihi', 'zeyil tanzim tarihi']);
+        if (currentConfig.hideAracBilgileri) columnHideTargets.push(['araç bilgileri', 'araç bilgi', 'plaka / şasi']);
+
+        const tables = document.querySelectorAll('table');
+        tables.forEach(table => {
+          const headerRows = table.querySelectorAll('tr');
+          const indicesToHide = new Set();
+
+          headerRows.forEach(row => {
+            const ths = row.querySelectorAll('th, td');
+            ths.forEach((th, idx) => {
+              const thText = (th.innerText || th.textContent || '').trim().toLowerCase();
+              columnHideTargets.forEach(targetKeywords => {
+                if (targetKeywords.some(kw => thText.includes(kw))) {
+                  indicesToHide.add(idx);
+                }
+              });
+            });
+          });
+
+          if (indicesToHide.size === 0) return;
+
+          const allRows = table.querySelectorAll('tr');
+          allRows.forEach(row => {
+            // Secure double-click event on row so double-clicking anywhere triggers detail view
+            if (!row.__tramerDblClickSecured) {
+              row.__tramerDblClickSecured = true;
+              row.addEventListener('dblclick', function(e) {
+                if (typeof row.ondblclick === 'function') {
+                  row.ondblclick(e);
+                }
+              }, true);
+            }
+
+            const cells = row.children;
+            indicesToHide.forEach(idx => {
+              if (cells[idx]) {
+                const cell = cells[idx];
+                cell.style.display = 'none';
+              }
+            });
+          });
+        });
+      }
+
+      runSimplification();
+
+      if (!window.__tramerSimplificationObserver) {
+        window.__tramerSimplificationObserver = new MutationObserver(function() {
+          clearTimeout(window.__tramerSimplificationDebounce);
+          window.__tramerSimplificationDebounce = setTimeout(runSimplification, 150);
+        });
+        window.__tramerSimplificationObserver.observe(document.body, { childList: true, subtree: true });
+      }
+    })();`;
+
+    await webview.executeJavaScript(script);
+  } catch (err) {
+    console.error("applyTramerSimplificationToWebview error:", err);
+  }
+}
+
+async function previewTramerOtpCapture(isInteractive = false) {
   const settings = getTramerOtpSettings();
   if (!settings.useEmulator) {
-    document.getElementById("tramer-otp-preview-text").textContent =
-      "Emülatör kullanımı kapalı. Ayarları açın.";
+    const previewText = document.getElementById("tramer-otp-preview-text");
+    if (previewText) previewText.textContent = "Emülatör kullanımı kapalı. Ayarları açın.";
     return;
   }
 
   if (!isInteractive) {
-    showLoading("Ekran yakalanıyor...");
+    showLoading("Ekran yakalanıyor ve OCR çalıştırılıyor...");
   }
 
   try {
@@ -488,30 +971,58 @@ async function previewTramerOtpCapture(isInteractive = false) {
     );
     const previewImage = document.getElementById("tramer-otp-preview");
     const previewText = document.getElementById("tramer-otp-preview-text");
+    const rawContainer = document.getElementById("tramer-otp-raw-container");
+    const rawTextArea = document.getElementById("tramer-otp-raw-text");
 
     if (preview.error) {
-      previewImage.style.display = "none";
-      previewText.textContent = "Hata: " + preview.error;
+      if (previewImage) previewImage.style.display = "none";
+      if (previewText) {
+        previewText.className = "small fw-bold mt-2 text-warning";
+        previewText.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i> ${preview.error}`;
+      }
+      if (rawContainer) rawContainer.style.display = "none";
+      showNotification("Emülatör penceresi okunamadı. Pencereyi görünür yapıp biraz hareket ettirin.", "warning");
       if (!isInteractive) hideLoading();
       return;
     }
 
-    if (preview.dataUrl) {
+    if (preview.dataUrl && previewImage) {
       previewImage.src = preview.dataUrl;
       previewImage.style.display = "block";
-    } else {
+    } else if (previewImage) {
       previewImage.style.display = "none";
     }
 
     const recognized = (preview.ocrText || "").trim();
     const rawText = (preview.rawText || "").trim();
+
+    if (rawContainer && rawTextArea) {
+      if (rawText) {
+        rawTextArea.value = rawText;
+        rawContainer.style.display = "block";
+      } else {
+        rawContainer.style.display = "none";
+      }
+    }
+
     if (recognized) {
-      previewText.textContent = `Yakalama başarılı. OCR sonucu: ${recognized}`;
+      if (previewText) {
+        previewText.className = "small fw-bold mt-2 text-success";
+        previewText.innerHTML = `<i class="fa-solid fa-circle-check me-1 text-success"></i> Yakalama Başarılı! 2FA Şifre: <span class="fs-6 badge bg-success">${recognized}</span>`;
+      }
+      showNotification(`2FA Kod Başarıyla Alındı: ${recognized}`, "success");
     } else if (rawText) {
-      previewText.textContent = `Yakalama başarılı. Ham OCR: ${rawText}`;
+      if (previewText) {
+        previewText.className = "small fw-bold mt-2 text-warning";
+        previewText.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i> Ekran görüntüsü alındı ancak 6 haneli kod ayrıştırılamadı. Okunan ham metni aşağıdan inceleyebilirsiniz.`;
+      }
+      showNotification("Ekran okundu fakat 2FA kodu ayıklanamadı. Ham OCR metnini inceleyin.", "warning");
     } else {
-      previewText.textContent =
-        "Yakalama başarılı, ancak OCR sonucu okunamadı. Kırpma alanını büyütün veya daha geniş bir bölge seçin.";
+      if (previewText) {
+        previewText.className = "small fw-bold mt-2 text-warning";
+        previewText.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i> Ekran görüntüsü alındı fakat OCR metni okunamadı. Emülatör penceresini hareket ettirip tekrar deneyin.`;
+      }
+      showNotification("OCR metni okunamadı. Emülatör penceresini biraz hareket ettirip tekrar deneyin.", "warning");
     }
 
     if (!isInteractive) hideLoading();
@@ -519,8 +1030,12 @@ async function previewTramerOtpCapture(isInteractive = false) {
     if (!isInteractive) hideLoading();
     const previewImage = document.getElementById("tramer-otp-preview");
     const previewText = document.getElementById("tramer-otp-preview-text");
-    previewImage.style.display = "none";
-    previewText.textContent = "Hata: " + err.message;
+    if (previewImage) previewImage.style.display = "none";
+    if (previewText) {
+      previewText.className = "small fw-bold mt-2 text-danger";
+      previewText.textContent = "Hata: " + err.message;
+    }
+    showNotification("Hata: " + err.message, "warning");
   }
 }
 
@@ -536,10 +1051,29 @@ async function saveTramerSettings() {
     defaultQueryMethod: defMethodEl ? defMethodEl.value : "",
     autoOpenTramerOnStartup: autoOpenEl ? autoOpenEl.checked : false,
     ...getTramerOtpSettings(),
+    hideSbmPoliceNo: document.getElementById("tramer-hide-sbm-no").checked,
+    hideZeyilTuru: document.getElementById("tramer-hide-zeyil-turu").checked,
+    hideSirketZeyilTuru: document.getElementById("tramer-hide-sirket-zeyil-turu").checked,
+    hideZeyilTanzimTarihi: document.getElementById("tramer-hide-zeyil-tanzim-tarihi").checked,
+    hideAracBilgileri: document.getElementById("tramer-hide-arac-bilgileri").checked,
+    enableTramerSimplification: document.getElementById("tramer-enable-simplification").checked,
+    tramerSimplificationUserRules: tramerSimplificationUserRules,
   };
   const result = await ipcRenderer.invoke("save-tramer-settings", settings);
   if (result.success) {
     showNotification("Tramer ayarları kaydedildi! Proxy ayarları uygulandı.", "success");
+    // Send changes to all active/existing webviews
+    tramerTabs.forEach((t) => {
+      const wv = document.getElementById(t.webviewId);
+      if (wv) {
+        try {
+          wv.send("tramer-settings-changed", settings);
+          applyTramerSimplificationToWebview(wv);
+        } catch (e) {
+          console.warn("Failed to send settings change to webview", e);
+        }
+      }
+    });
   } else {
     showNotification("Hata: " + result.error, "danger");
   }
@@ -581,9 +1115,9 @@ async function fetchProxyConfigFromDb() {
     if (result.success) {
       const tramerSettings = await ipcRenderer.invoke("get-tramer-settings");
       const isSame = tramerSettings &&
-                      tramerSettings.proxyIp === result.ip &&
-                      tramerSettings.proxyPort === result.port &&
-                      (tramerSettings.proxyPassword || "") === (result.proxy_password || "");
+        tramerSettings.proxyIp === result.ip &&
+        tramerSettings.proxyPort === result.port &&
+        (tramerSettings.proxyPassword || "") === (result.proxy_password || "");
 
       if (isSame) {
         showNotification("Proxy ayarlarınız zaten güncel.", "info");
@@ -925,7 +1459,7 @@ async function confirmSync() {
     document.getElementById("sync-result-msg").innerHTML =
       `<i class="fas fa-check-circle me-2"></i> ${result.updatedCount} hücre başarıyla güncellendi!`;
   } else {
-    alert("Hata: " + result.error);
+    showNotification("Hata: " + result.error, "error");
   }
 }
 
@@ -946,159 +1480,143 @@ function switchView(view) {
     console.error("switchView: error sending online status update:", err);
   }
 
-  document.getElementById("menu-tramer").classList.remove("active");
-  document.getElementById("menu-excel").classList.remove("active");
-  document.getElementById("menu-ada-pbs").classList.remove("active");
-  const winGroupMenu = document.getElementById("menu-win-group-request");
-  if (winGroupMenu) winGroupMenu.classList.remove("active");
-  const ankGroupMenu = document.getElementById("menu-ank-group-potus");
-  if (ankGroupMenu) ankGroupMenu.classList.remove("active");
-  const potusReconciliationSettingsMenu = document.getElementById("menu-potus-reconciliation-settings");
-  if (potusReconciliationSettingsMenu) potusReconciliationSettingsMenu.classList.remove("active");
-  document.getElementById("menu-scanner").classList.remove("active");
-  const pdfMergeMenu = document.getElementById("menu-pdf-merge");
-  if (pdfMergeMenu) pdfMergeMenu.classList.remove("active");
-  const araclarMenu = document.getElementById("menu-araclar");
-  if (araclarMenu) araclarMenu.classList.remove("active");
-  document.getElementById("menu-settings-parent").classList.remove("active");
-  const userMgmtMenu = document.getElementById("menu-user-management");
-  if (userMgmtMenu) userMgmtMenu.classList.remove("active");
-  const superAdminSettingsMenu = document.getElementById("menu-super-admin-settings");
-  if (superAdminSettingsMenu) superAdminSettingsMenu.classList.remove("active");
+  const safeRemoveActive = (id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove("active");
+  };
+
+  safeRemoveActive("menu-tramer");
+  safeRemoveActive("menu-excel");
+  safeRemoveActive("menu-ada-pbs");
+  safeRemoveActive("menu-win-group-request");
+  safeRemoveActive("menu-scanner");
+  safeRemoveActive("menu-pdf-merge");
+  safeRemoveActive("menu-araclar");
+  safeRemoveActive("menu-settings-parent");
+  safeRemoveActive("menu-user-management");
+  safeRemoveActive("menu-super-admin-settings");
 
   document
     .querySelectorAll(".sidebar-submenu li")
     .forEach((li) => li.classList.remove("active"));
 
+  const safeAddActive = (id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add("active");
+  };
+
   if (view === "tramer") {
-    document.getElementById("menu-tramer").classList.add("active");
+    safeAddActive("menu-tramer");
   } else if (view === "excel") {
-    document.getElementById("menu-excel").classList.add("active");
+    safeAddActive("menu-excel");
   } else if (view === "ada-pbs") {
-    document.getElementById("menu-ada-pbs").classList.add("active");
+    safeAddActive("menu-ada-pbs");
   } else if (view === "tramer-settings") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    document.getElementById("menu-tramer-settings").classList.add("active");
+    safeAddActive("menu-settings-parent");
+    safeAddActive("menu-tramer-settings");
   } else if (view === "gsheets-settings") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    document.getElementById("menu-gsheets-settings").classList.add("active");
+    safeAddActive("menu-settings-parent");
+    safeAddActive("menu-gsheets-settings");
   } else if (view === "user-settings") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    document.getElementById("menu-user-settings").classList.add("active");
+    safeAddActive("menu-settings-parent");
+    safeAddActive("menu-user-settings");
   } else if (view === "super-admin-settings") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    if (superAdminSettingsMenu) superAdminSettingsMenu.classList.add("active");
+    safeAddActive("menu-settings-parent");
+    safeAddActive("menu-super-admin-settings");
   } else if (view === "doganium-settings") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    const dgnMenu = document.getElementById("menu-doganium-settings");
-    if (dgnMenu) dgnMenu.classList.add("active");
-  // potus-settings is redirected to potus-reconciliation-settings above
-  } else if (view === "potus-reconciliation-settings") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    const prsMenu = document.getElementById("menu-potus-reconciliation-settings");
-    if (prsMenu) prsMenu.classList.add("active");
+    safeAddActive("menu-settings-parent");
+    safeAddActive("menu-doganium-settings");
   } else if (view === "about") {
-    document.getElementById("menu-settings-parent").classList.add("active");
-    document.getElementById("menu-about").classList.add("active");
+    safeAddActive("menu-settings-parent");
+    safeAddActive("menu-about");
   } else if (view === 'scanner') {
-    document.getElementById('menu-scanner').classList.add('active');
+    safeAddActive('menu-scanner');
   } else if (view === 'pdf-merge') {
-    if (pdfMergeMenu) pdfMergeMenu.classList.add('active');
+    safeAddActive('menu-pdf-merge');
   } else if (view === "user-management") {
-    if (userMgmtMenu) userMgmtMenu.classList.add("active");
+    safeAddActive("menu-user-management");
   } else if (view === "win-group-request") {
-    if (winGroupMenu) winGroupMenu.classList.add("active");
-  } else if (view === "ank-group-potus") {
-    if (ankGroupMenu) ankGroupMenu.classList.add("active");
+    safeAddActive("menu-win-group-request");
   } else if (view === "araclar") {
-    if (araclarMenu) araclarMenu.classList.add("active");
+    safeAddActive("menu-araclar");
   }
 
-  document.getElementById("tramer-view").style.display = "none";
-  document.getElementById("excel-view").style.display = "none";
-  document.getElementById("gsheets-settings-view").style.display = "none";
-  document.getElementById("tramer-settings-view").style.display = "none";
-  document.getElementById("user-settings-page").style.display = "none";
-  const doganiumSettingsPage = document.getElementById("doganium-settings-page");
-  if (doganiumSettingsPage) doganiumSettingsPage.style.display = "none";
-  const potusReconciliationSettingsPage = document.getElementById("potus-reconciliation-settings-page");
-  if (potusReconciliationSettingsPage) potusReconciliationSettingsPage.style.display = "none";
-  document.getElementById("ada-pbs-page").style.display = "none";
-  const ankGroupPotusPage = document.getElementById("ank-group-potus-page");
-  if (ankGroupPotusPage) ankGroupPotusPage.style.display = "none";
-  document.getElementById("about-page").style.display = "none";
-  document.getElementById("scanner-view").style.display = "none";
-  const winGroupPage = document.getElementById("win-group-request-page");
-  if (winGroupPage) winGroupPage.style.display = "none";
-  const ankGroupPage = document.getElementById("ank-group-request-page");
-  if (ankGroupPage) ankGroupPage.style.display = "none";
-  const pdfMergePage = document.getElementById("pdf-merge-page");
-  if (pdfMergePage) pdfMergePage.style.display = "none";
-  const userMgmtPage = document.getElementById("user-management-page");
-  if (userMgmtPage) userMgmtPage.style.display = "none";
-  const superAdminSettingsPage = document.getElementById("super-admin-settings-page");
-  if (superAdminSettingsPage) superAdminSettingsPage.style.display = "none";
-  const araclarPage = document.getElementById("araclar-page");
-  if (araclarPage) araclarPage.style.display = "none";
+  const safeHide = (id) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  };
 
-  if (view === "tramer")
-    document.getElementById("tramer-view").style.display = "flex";
-  if (view === "excel")
-    document.getElementById("excel-view").style.display = "block";
-  if (view === "tramer-settings")
-    document.getElementById("tramer-settings-view").style.display = "block";
-  if (view === "gsheets-settings")
-    document.getElementById("gsheets-settings-view").style.display = "block";
-  if (view === "user-settings")
-    document.getElementById("user-settings-page").style.display = "block";
+  safeHide("tramer-view");
+  safeHide("excel-view");
+  safeHide("gsheets-settings-view");
+  safeHide("tramer-settings-view");
+  safeHide("user-settings-page");
+  safeHide("doganium-settings-page");
+  safeHide("ada-pbs-page");
+  safeHide("about-page");
+  safeHide("scanner-view");
+  safeHide("win-group-request-page");
+  safeHide("pdf-merge-page");
+  safeHide("user-management-page");
+  safeHide("super-admin-settings-page");
+  safeHide("araclar-page");
+
+  const safeShow = (id, displayStyle = "block") => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = displayStyle;
+  };
+
+  if (view === "tramer") safeShow("tramer-view", "flex");
+  if (view === "excel") safeShow("excel-view", "block");
+  if (view === "tramer-settings") safeShow("tramer-settings-view", "block");
+  if (view === "gsheets-settings") safeShow("gsheets-settings-view", "block");
+  if (view === "user-settings") {
+    safeShow("user-settings-page", "block");
+    loadUserSettings(false).catch(err => console.error("Error loading user settings in switchView:", err));
+  }
   if (view === "super-admin-settings") {
-    if (superAdminSettingsPage) {
-      superAdminSettingsPage.style.display = "block";
-      ipcRenderer.invoke("get-super-admin-settings")
-        .then(sas => {
-          window.superAdminSettings = sas;
-          const toggle = document.getElementById("super-admin-show-all-agencies");
-          if (toggle) toggle.checked = !!(sas && sas.showAllAgencies);
-        })
-        .catch(err => console.error("Error loading volatile super admin settings in UI:", err));
-    }
+    safeShow("super-admin-settings-page", "block");
+    ipcRenderer.invoke("get-super-admin-settings")
+      .then(sas => {
+        window.superAdminSettings = sas;
+        const toggle = document.getElementById("super-admin-show-all-agencies");
+        if (toggle) toggle.checked = !!(sas && sas.showAllAgencies);
+      })
+      .catch(err => console.error("Error loading volatile super admin settings in UI:", err));
   }
   if (view === "doganium-settings") {
-    if (doganiumSettingsPage) doganiumSettingsPage.style.display = "block";
+    safeShow("doganium-settings-page", "block");
+    loadUserSettings(false).catch(err => console.error("Error loading user settings in switchView:", err));
   }
-  // Redirected to potus-reconciliation-settings above
-  if (view === "potus-reconciliation-settings") {
-    if (potusReconciliationSettingsPage) potusReconciliationSettingsPage.style.display = "block";
-  }
-  if (view === "ada-pbs")
-    document.getElementById("ada-pbs-page").style.display = "flex";
-  if (view === "ank-group-potus") {
-    if (ankGroupPotusPage) ankGroupPotusPage.style.display = "flex";
-    // Sync Potus dark mode when navigating to this page
-    setTimeout(() => {
-      if (typeof window.__syncPotusDarkMode === "function") {
-        window.__syncPotusDarkMode();
-      }
-    }, 300);
-  }
-  if (view === "about")
-    document.getElementById("about-page").style.display = "block";
-  if (view === 'scanner') document.getElementById('scanner-view').style.display = 'block';
-  if (view === 'pdf-merge') {
-    if (pdfMergePage) pdfMergePage.style.display = "block";
-  }
+  if (view === "ada-pbs") safeShow("ada-pbs-page", "flex");
+  if (view === "about") safeShow("about-page", "block");
+  if (view === 'scanner') safeShow('scanner-view', 'block');
+  if (view === 'pdf-merge') safeShow('pdf-merge-page', 'block');
   if (view === "user-management") {
-    if (userMgmtPage) userMgmtPage.style.display = "block";
+    safeShow("user-management-page", "block");
     adminLoadUsers();
   }
   if (view === "win-group-request") {
-    if (winGroupPage) winGroupPage.style.display = "block";
+    const winGroupPage = document.getElementById("win-group-request-page");
+    if (winGroupPage) {
+      winGroupPage.style.display = "flex";
+      initWinGroupSplitter();
+      initWinGroupWebviewEvents();
+      loadWinGroupTrackedTickets();
+    }
   }
   if (view === "araclar") {
-    if (araclarPage) araclarPage.style.display = "block";
-  }
-  if (view === "ank-group-request") {
-    if (ankGroupPage) ankGroupPage.style.display = "block";
+    safeShow("araclar-page", "block");
+    updateRamStatusUI();
+    loadRamCleanerSettingsUI();
+    if (!ramStatusUpdateInterval) {
+      ramStatusUpdateInterval = setInterval(updateRamStatusUI, 5000);
+    }
+  } else {
+    if (ramStatusUpdateInterval) {
+      clearInterval(ramStatusUpdateInterval);
+      ramStatusUpdateInterval = null;
+    }
   }
 
   // Update page title header dynamically
@@ -1112,15 +1630,12 @@ function switchView(view) {
     else if (view === "user-settings") displayTitle = "Kullanıcı Ayarları";
     else if (view === "super-admin-settings") displayTitle = "Super Admin Ayarları";
     else if (view === "ada-pbs") displayTitle = "ADA PBS Mütabakat";
-    else if (view === "ank-group-potus") displayTitle = "ANK GROUP Potus";
-    else if (view === "potus-reconciliation-settings") displayTitle = "ANK GROUP Potus Ayarları";
     else if (view === "about") displayTitle = "Hakkında";
     else if (view === "scanner") displayTitle = "Belge Yakalama ve Düzenleme";
     else if (view === "pdf-merge") displayTitle = "PDF Birleştirme Paneli";
     else if (view === "araclar") displayTitle = "Yardımcı Araçlar";
     else if (view === "user-management") displayTitle = "Kullanıcı Yönetimi";
     else if (view === "win-group-request") displayTitle = "Win Grup Talep Takip";
-    else if (view === "ank-group-request") displayTitle = "ANK Grup Talep Takip";
     titleHeader.textContent = displayTitle;
   }
 
@@ -1160,8 +1675,8 @@ async function handleTramerOtpPage(webview) {
   try {
     const result = await ipcRenderer.invoke("ocr-tramer-otp");
     if (result.error) {
-      // Alert yerine showLoading penceresinde hatayı gösterip 3 saniye sonra kapatıyoruz
-      showLoading(`<span class="text-danger fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i> OCR Hatası</span><br><span style="font-size:0.75rem;">${result.error}</span>`);
+      showNotification("2FA şifresi okunamadı. Lütfen emülatör penceresini ekranda görünür yapıp biraz hareket ettirin.", "warning");
+      showLoading(`<span class="text-warning fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i> Emülatör Okunamadı</span><br><span style="font-size:0.75rem;">Lütfen emülatör penceresini biraz hareket ettirip ekranda görünür yapın.</span>`);
       setTimeout(() => {
         hideLoading();
       }, 3500);
@@ -1169,7 +1684,8 @@ async function handleTramerOtpPage(webview) {
     }
 
     if (!result.otp) {
-      showLoading(`<span class="text-warning fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i> Kod Bulunamadı</span><br><span style="font-size:0.75rem;">Emülatör penceresinde 2FA kodunun görünür olduğundan emin olun.</span>`);
+      showNotification("2FA kodu ekran üzerinde bulunamadı. Emülatör penceresini görünür yapıp hareket ettirin.", "warning");
+      showLoading(`<span class="text-warning fw-bold"><i class="fa-solid fa-triangle-exclamation me-1"></i> 2FA Kodu Bulunamadı</span><br><span style="font-size:0.75rem;">Emülatör penceresinde 2FA kodunun görünür olduğundan emin olun ve pencereyi kıpırdatın.</span>`);
       setTimeout(() => {
         hideLoading();
       }, 3500);
@@ -1278,6 +1794,13 @@ function createNewTramerTab(url = "https://online.sbm.org.tr") {
 
   webview.addEventListener("dom-ready", () => {
     newTab.domReady = true;
+    if (newTab.zoomFactor && newTab.zoomFactor !== 1.0) {
+      try {
+        webview.setZoomFactor(newTab.zoomFactor);
+      } catch (e) {
+        console.warn("Could not apply zoomFactor on dom-ready", e);
+      }
+    }
     try {
       console.log("Tramer webview dom-ready:", webviewId, webview.getURL());
     } catch (e) { /* ignore */ }
@@ -1312,12 +1835,12 @@ function createNewTramerTab(url = "https://online.sbm.org.tr") {
             } else {
               showNotification("Tramer zaten açık ve kullanıma hazır", "success");
             }
-            triggerSequentialPotusLogin();
+            triggerSequentialModuleLogin();
           }
         } else {
           window.__tramerLoginNotified = false;
         }
-      } catch(e) {}
+      } catch (e) { }
     } else if (currentUrl.includes("sbm-tr-platform") || currentUrl.includes("teklif/platform")) {
       if (!window.__tramerLoginNotified) {
         window.__tramerLoginNotified = true;
@@ -1326,7 +1849,7 @@ function createNewTramerTab(url = "https://online.sbm.org.tr") {
         } else {
           showNotification("Tramer zaten açık ve kullanıma hazır", "success");
         }
-        triggerSequentialPotusLogin();
+        triggerSequentialModuleLogin();
       }
     } else if (currentUrl.includes("login.sbm") || currentUrl.includes("Authenticator")) {
       window.__tramerLoginNotified = false;
@@ -1364,6 +1887,13 @@ function createNewTramerTab(url = "https://online.sbm.org.tr") {
       document.getElementById("tramer-url-display").value = newTab.url;
     }
     renderTramerTabs();
+
+    // Apply Tramer Simplification & Column Hiding to webview
+    try {
+      applyTramerSimplificationToWebview(webview);
+    } catch (e) {
+      console.error("applyTramerSimplificationToWebview error:", e);
+    }
 
     // Apply persistent dark mode to newly created tab if enabled
     try {
@@ -1426,9 +1956,121 @@ function createNewTramerTab(url = "https://online.sbm.org.tr") {
     renderTramerTabs();
   });
 
-  // Handle target="_blank" links
-  webview.addEventListener("new-window", (e) => {
-    createNewTramerTab(e.url);
+  webview.addEventListener("ipc-message", (e) => {
+    if (e.channel === "tramer-query-status-update") {
+      const info = e.args[0] || {};
+      const btn = document.getElementById("btn-tramer-arac-analiz");
+      if (btn) {
+        if (info.isEligible) {
+          btn.disabled = false;
+          btn.style.opacity = "1";
+          btn.style.cursor = "pointer";
+          btn.title = "Araç Geçmişi ve Sigorta Sahiplik Analiz Raporunu Çalıştır";
+        } else {
+          btn.disabled = true;
+          btn.style.opacity = "0.4";
+          btn.style.cursor = "not-allowed";
+        }
+      }
+    } else if (e.channel === "vehicle-history-analysis-response") {
+      const detailsRes = e.args[0] || [];
+      showNotification(`✅ ${detailsRes.length} satır tamamlandı, rapor hazırlanıyor...`, 'info');
+
+      // Ham veriyi dosyaya yaz — debug için
+      try {
+        const fs = require('fs');
+        const logPath = 'C:\\Users\\Cihangir\\source\\repos\\acente-plus\\analysis-debug.jsonl';
+        const lines = detailsRes.map(r => JSON.stringify(r)).join('\n');
+        fs.writeFileSync(logPath, lines, 'utf8');
+      } catch(fsErr) { console.error('Log yazma hatası:', fsErr); }
+
+      const reportData = processVehicleHistoryAnalysis(detailsRes);
+      window.__lastAracAnalizResult = detailsRes;
+      renderAracAnalizReport(reportData);
+
+      // Sonuç modalını aç
+      const modalEl = document.getElementById("aracGecmisiAnalizModal");
+      if (modalEl) {
+        const loadingEl = document.getElementById("arac-analiz-loading");
+        if (loadingEl) loadingEl.style.display = "none";
+        const contentEl = document.getElementById("arac-analiz-content");
+        if (contentEl) contentEl.style.display = "block";
+        try {
+          if (window.bootstrap && bootstrap.Modal) {
+            const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+            bsModal.show();
+          } else {
+            modalEl.classList.add("show");
+            modalEl.style.display = "block";
+          }
+        } catch(mErr) {
+          modalEl.classList.add("show");
+          modalEl.style.display = "block";
+        }
+      }
+
+    } else if (e.channel === "vehicle-history-analysis-progress") {
+      const prog = e.args[0] || {};
+      // Bildirim olarak göster (her 5 satırda bir, ilk ve son satır hep göster)
+      if (prog.current === 1 || prog.current === prog.total || prog.current % 5 === 0) {
+        showNotification(`🔍 Satır ${prog.current} / ${prog.total} inceleniyor...`, 'info');
+      }
+
+    } else if (e.channel === "vehicle-history-analysis-debug") {
+      const dbg = e.args[0] || {};
+      if (dbg.phase === 'cells') {
+        const cellStr = (dbg.firstRowCells || []).map((c, i) => `[${i}]:"${c}"`).join(' | ');
+        showNotification(`📋 İlk satır hücreleri (${dbg.rowCount} satır): ${cellStr}`, 'info');
+      } else if (dbg.phase === 'detail') {
+        // Okunan colorbox verisi — kullanıcı doğrulasın
+        const plakaStr = (dbg.plaka || '').trim() || '-';
+        showNotification(
+          `✅ Satır ${dbg.rowIdx + 1} okundu → ${dbg.konuAdi} | TC: ${dbg.kimlikNo} | Ad: ${dbg.adSoyad} | Plaka: ${plakaStr} | ${dbg.marka}`,
+          'success'
+        );
+      } else if (dbg.phase === 'cbox-html') {
+        // Colorbox HTML snapshot → dosyaya yaz, sadece ilk 1 kez
+        try {
+          const fs = require('fs');
+          const snapPath = 'C:\\Users\\Cihangir\\source\\repos\\acente-plus\\cbox-snapshot.html';
+          if (!window.__cboxSnapWritten) {
+            fs.writeFileSync(snapPath, '<!-- === FIRST COLORBOX SNAPSHOT === -->\n' + (dbg.html || '') + '\n', 'utf8');
+            window.__cboxSnapWritten = true;
+          }
+        } catch(e) {}
+      } else if (dbg.phase === 'main-table-html') {
+        // SBM Ana Tablo HTML snapshot → dosyaya yaz
+        try {
+          const fs = require('fs');
+          const snapPath = 'C:\\Users\\Cihangir\\source\\repos\\acente-plus\\main-table-snapshot.html';
+          fs.writeFileSync(snapPath, '<!-- === SBM MAIN TABLE SNAPSHOT === -->\n' + (dbg.html || '') + '\n', 'utf8');
+        } catch(e) {}
+      } else {
+        const type = dbg.found ? 'info' : 'error';
+        const msg = dbg.found
+          ? `📊 Tablo bulundu: ${dbg.maxRows} satır, ${dbg.allTableCount} tablo`
+          : `❌ Tablo bulunamadı! ${dbg.allTableCount} tablo var, max satır: ${dbg.maxRows}`;
+        showNotification(msg, type);
+      }
+    } else if (e.channel === "vehicle-history-simulate-dblclick") {
+      // Preload koordinat gönderdi → gerçek OS input eventi simüle et (isTrusted bypass)
+      const pos = e.args[0] || {};
+      if (webview && typeof webview.sendInputEvent === 'function' && pos.x !== undefined && pos.y !== undefined) {
+        const x = Math.round(pos.x);
+        const y = Math.round(pos.y);
+        // Çift tıklama: mouseDown(1) → mouseUp(1) → mouseDown(2) → mouseUp(2)
+        webview.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: [] });
+        setTimeout(() => {
+          webview.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: [] });
+          setTimeout(() => {
+            webview.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 2, modifiers: [] });
+            setTimeout(() => {
+              webview.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 2, modifiers: [] });
+            }, 40);
+          }, 40);
+        }, 40);
+      }
+    }
   });
 
   // initialize tracking keys
@@ -1957,6 +2599,54 @@ function copyUrlToClipboard() {
       .catch((err) => {
         console.error("Kopyalama hatası:", err);
       });
+  }
+}
+
+function zoomInWebview() {
+  const activeTab = tramerTabs.find((t) => t.id === activeTramerTabId);
+  if (!activeTab) return;
+  const wv = document.getElementById(activeTab.webviewId);
+  if (!wv) return;
+
+  if (activeTab.zoomFactor === undefined) {
+    activeTab.zoomFactor = 1.0;
+  }
+
+  if (activeTab.zoomFactor >= 3.0) {
+    showNotification("🔍 Maksimum yakınlaştırma seviyesine ulaşıldı.", "warning");
+    return;
+  }
+
+  activeTab.zoomFactor = Math.min(3.0, activeTab.zoomFactor + 0.1);
+  try {
+    wv.setZoomFactor(activeTab.zoomFactor);
+    showNotification(`🔍 Yakınlaştırma: %${Math.round(activeTab.zoomFactor * 100)}`, "info");
+  } catch (e) {
+    console.error("Zoom in failed:", e);
+  }
+}
+
+function zoomOutWebview() {
+  const activeTab = tramerTabs.find((t) => t.id === activeTramerTabId);
+  if (!activeTab) return;
+  const wv = document.getElementById(activeTab.webviewId);
+  if (!wv) return;
+
+  if (activeTab.zoomFactor === undefined) {
+    activeTab.zoomFactor = 1.0;
+  }
+
+  if (activeTab.zoomFactor <= 0.3) {
+    showNotification("🔍 Minimum yakınlaştırma seviyesine ulaşıldı.", "warning");
+    return;
+  }
+
+  activeTab.zoomFactor = Math.max(0.3, activeTab.zoomFactor - 0.1);
+  try {
+    wv.setZoomFactor(activeTab.zoomFactor);
+    showNotification(`🔍 Uzaklaştırma: %${Math.round(activeTab.zoomFactor * 100)}`, "info");
+  } catch (e) {
+    console.error("Zoom out failed:", e);
   }
 }
 
@@ -2564,6 +3254,28 @@ function executeTramerQuery(section) {
                             var dataObj = ${JSON.stringify(formData)};
                             dataObj["_csrf"] = csrfToken || '';
 
+                            var summaryText = (function(d) {
+                                var getVal = function(k) { return d[k] ? String(d[k]).trim() : ''; };
+                                var sasi = getVal('sasiNo') || getVal('sasiNoForSigortaliKimlik') || getVal('sasi');
+                                var plakaIl = getVal('plakaIlKodu') || getVal('plakaIlKoduForSigortaliKimlik');
+                                var plakaNo = getVal('plakaNo') || getVal('plakaNoForSigortaliKimlik');
+                                var kimlik = getVal('tarafKimlikNo') || getVal('sigortaliKimlikNoForPlaka') || getVal('sigortaliKimlikNoForSasiNo') || getVal('sigortaliKimlikNoForTku') || getVal('sigortaliKimlikNoForMotorNo') || getVal('kimlikNo');
+                                var tescil = getVal('tescilNoForTku') || getVal('tescilBelgeSeriNo');
+                                var motor = getVal('motorNo') || getVal('motorNoForSigortaliKimlik');
+                                var plakaStr = (plakaIl ? plakaIl + ' ' : '') + plakaNo;
+                                var parts = [];
+                                if (sasi) parts.push('Şasi: ' + sasi);
+                                if (plakaStr.trim()) parts.push('Plaka: ' + plakaStr.trim());
+                                if (kimlik) parts.push('TC/VKN: ' + kimlik);
+                                if (tescil) parts.push('Tescil No: ' + tescil);
+                                if (motor) parts.push('Motor No: ' + motor);
+                                return parts.join(' - ');
+                            })(dataObj);
+
+                            if (summaryText) {
+                                try { sessionStorage.setItem('__ACENTE_LAST_QUERY_TEXT', summaryText); } catch(e){}
+                            }
+
                             for (var key in dataObj) {
                                 if (dataObj.hasOwnProperty(key)) {
                                     var input = document.createElement('input');
@@ -2962,6 +3674,28 @@ function runPlatformSorgusuInternal(result, wv) {
                                 "plakaIlKodu": "${plaka.ilKodu}"
                             };
 
+                            var summaryText = (function(d) {
+                                var getVal = function(k) { return d[k] ? String(d[k]).trim() : ''; };
+                                var sasi = getVal('sasiNo') || getVal('sasiNoForSigortaliKimlik') || getVal('sasi');
+                                var plakaIl = getVal('plakaIlKodu') || getVal('plakaIlKoduForSigortaliKimlik');
+                                var plakaNo = getVal('plakaNo') || getVal('plakaNoForSigortaliKimlik');
+                                var kimlik = getVal('tarafKimlikNo') || getVal('sigortaliKimlikNoForPlaka') || getVal('sigortaliKimlikNoForSasiNo') || getVal('sigortaliKimlikNoForTku') || getVal('sigortaliKimlikNoForMotorNo') || getVal('kimlikNo');
+                                var tescil = getVal('tescilNoForTku') || getVal('tescilBelgeSeriNo');
+                                var motor = getVal('motorNo') || getVal('motorNoForSigortaliKimlik');
+                                var plakaStr = (plakaIl ? plakaIl + ' ' : '') + plakaNo;
+                                var parts = [];
+                                if (sasi) parts.push('Şasi: ' + sasi);
+                                if (plakaStr.trim()) parts.push('Plaka: ' + plakaStr.trim());
+                                if (kimlik) parts.push('TC/VKN: ' + kimlik);
+                                if (tescil) parts.push('Tescil No: ' + tescil);
+                                if (motor) parts.push('Motor No: ' + motor);
+                                return parts.join(' - ');
+                            })(formData);
+
+                            if (summaryText) {
+                                try { sessionStorage.setItem('__ACENTE_LAST_QUERY_TEXT', summaryText); } catch(e){}
+                            }
+
                             for (var key in formData) {
                                 if (formData.hasOwnProperty(key)) {
                                     var input = document.createElement('input');
@@ -3281,10 +4015,10 @@ if (ipcRenderer && ipcRenderer.on) {
     window.superAdminSettings = sas;
     const toggle = document.getElementById("super-admin-show-all-agencies");
     if (toggle) toggle.checked = !!(sas && sas.showAllAgencies);
-    
+
     const agencyVal = document.getElementById("user-agency") ? document.getElementById("user-agency").value : "";
     checkAgencyForAdaPbs(agencyVal || "Acente Seçiniz");
-    
+
     // Refresh status check immediately
     startQuickAppStatusCheck();
   });
@@ -3439,44 +4173,31 @@ function selectAgency(agencyName) {
 
 function checkAgencyForAdaPbs(agencyName) {
   let isTimurlar = agencyName && agencyName.includes("Timurlar Sigorta");
-  let isShop = agencyName && agencyName.includes("Sigorta Shop");
 
   if (window.superAdminSettings && window.superAdminSettings.showAllAgencies) {
     isTimurlar = true;
-    isShop = true;
   }
 
   const card = document.getElementById("adaPbsSettingsCard");
+  const winGroupCard = document.getElementById("winGroupSettingsCard");
   const menu = document.getElementById("menu-ada-pbs");
   const winGroupMenu = document.getElementById("menu-win-group-request");
-  const ankGroupMenu = document.getElementById("menu-ank-group-potus");
-  const potusReconciliationSettingsMenu = document.getElementById("menu-potus-reconciliation-settings");
-  
+
   if (card) card.style.display = isTimurlar ? "block" : "none";
+  if (winGroupCard) winGroupCard.style.display = isTimurlar ? "block" : "none";
   if (menu) menu.style.display = isTimurlar ? "block" : "none";
   if (winGroupMenu) winGroupMenu.style.display = isTimurlar ? "block" : "none";
-  if (ankGroupMenu) ankGroupMenu.style.display = isShop ? "block" : "none";
-  if (potusReconciliationSettingsMenu) potusReconciliationSettingsMenu.style.display = isShop ? "block" : "none";
 
   // Toggle Quick App Ayar Menüleri
   const dgnMenu = document.getElementById("menu-doganium-settings");
   if (dgnMenu) dgnMenu.style.display = isTimurlar ? "block" : "none";
 
-  // Toggle Doğanium and Potus Tramer Toolbar buttons
-  const doganiumElements = document.querySelectorAll(".doganium-only-element");
-  const potusElements = document.querySelectorAll(".potus-only-element");
+  // Refresh menu badges for missing/new settings
+  updateMenuBadgesUI();
 
-  if (isShop && isTimurlar) {
-    doganiumElements.forEach(el => el.style.display = "");
-    potusElements.forEach(el => el.style.display = "");
-  } else if (isShop) {
-    doganiumElements.forEach(el => el.style.display = "none");
-    potusElements.forEach(el => el.style.display = "");
-  } else {
-    // Default to Timurlar / Doganium
-    doganiumElements.forEach(el => el.style.display = "");
-    potusElements.forEach(el => el.style.display = "none");
-  }
+  // Toggle Doğanium Toolbar buttons
+  const doganiumElements = document.querySelectorAll(".doganium-only-element");
+  doganiumElements.forEach(el => el.style.display = "");
 }
 
 document.addEventListener("click", function (event) {
@@ -3644,6 +4365,11 @@ async function loadUserSettings(isStartup = true) {
         }
       }
 
+      const adaPbsAutoOpenEl = document.getElementById("user-adapbs-auto-open");
+      if (adaPbsAutoOpenEl) {
+        adaPbsAutoOpenEl.checked = settings.adaPbsAutoOpen === true;
+      }
+
       const potusReconciliationUsernameEl = document.getElementById("user-potus-reconciliation-username");
       if (potusReconciliationUsernameEl) {
         potusReconciliationUsernameEl.value = settings.potusReconciliationUsername || settings.potusUser || "";
@@ -3701,6 +4427,11 @@ async function loadUserSettings(isStartup = true) {
         toggleDoganiumSecondAccount(settings.doganiumSecondEnable === true);
       }
 
+      const doganiumDualEnableEl = document.getElementById("user-doganium-dual-enable");
+      if (doganiumDualEnableEl) {
+        doganiumDualEnableEl.checked = settings.doganiumDualEnable === true;
+      }
+
       const doganiumUser2El = document.getElementById("user-doganium-user2");
       if (doganiumUser2El) doganiumUser2El.value = settings.doganiumUser2 || "";
 
@@ -3741,6 +4472,29 @@ async function loadUserSettings(isStartup = true) {
       if (potusAutoSaveEl) {
         potusAutoSaveEl.checked = settings.potusAutoSaveResults === true; // default false
       }
+
+      // Win Grup (TTTM) settings
+      const winGroupUserEl = document.getElementById("user-wingroup-username");
+      if (winGroupUserEl) winGroupUserEl.value = settings.winGroupUsername || "";
+
+      const winGroupPassEl = document.getElementById("user-wingroup-password");
+      if (winGroupPassEl) winGroupPassEl.value = settings.winGroupPassword || "";
+
+      const winGroupSecretEl = document.getElementById("user-wingroup-secret");
+      if (winGroupSecretEl) winGroupSecretEl.value = settings.winGroupSecretKey || "";
+
+      const winGroupAutoLoginEl = document.getElementById("user-wingroup-autologin");
+      if (winGroupAutoLoginEl) winGroupAutoLoginEl.checked = settings.winGroupAutoLogin === true;
+
+      const winGroupIntervalEl = document.getElementById("user-wingroup-refresh-interval");
+      if (winGroupIntervalEl) winGroupIntervalEl.value = settings.winGroupRefreshInterval !== undefined ? settings.winGroupRefreshInterval : 5;
+
+      const winGroupSoundEl = document.getElementById("user-wingroup-sound");
+      if (winGroupSoundEl) winGroupSoundEl.value = settings.winGroupSound || "chime";
+
+      if (typeof updateWinGroupRefreshInfoUI === "function") {
+        updateWinGroupRefreshInfoUI();
+      }
     } catch (err) {
       console.error("loadUserSettings inputs error:", err);
     }
@@ -3775,9 +4529,7 @@ async function loadUserSettings(isStartup = true) {
           let startupView = "araclar";
           if (tramerSettings && tramerSettings.autoOpenTramerOnStartup) {
             startupView = "tramer";
-          } else if (agency && agency.includes("Sigorta Shop")) {
-            startupView = "ank-group-potus";
-          } else if (agency && agency.includes("Timurlar")) {
+          } else if (settings.adaPbsAutoOpen === true && agency && agency.includes("Timurlar")) {
             startupView = "ada-pbs";
           }
 
@@ -3791,23 +4543,26 @@ async function loadUserSettings(isStartup = true) {
             }, 1200);
           }
 
-          // Trigger Potus login (visible if Potus is startup view, silent in background otherwise)
-          // If Tramer auto-open is enabled, Potus login will be triggered sequentially instead!
-          if (agency && agency.includes("Sigorta Shop") && startupView !== "tramer") {
-            if (settings.potusAutoOpen !== false) {
-              setTimeout(() => {
-                runAnkGroupPotusLogin(false).catch(err => console.error("Potus startup login error:", err));
-              }, 1200);
-            }
-          }
-
-          // Trigger ADA PBS login (visible if PBS is startup view, silent in background otherwise)
-          if (agency && agency.includes("Timurlar")) {
+          // Trigger ADA PBS login (only if explicitly enabled in settings)
+          if (settings.adaPbsAutoOpen === true && agency && agency.includes("Timurlar")) {
             const isSilent = (startupView !== "ada-pbs");
             setTimeout(() => {
               runAdaPbsLogin(isSilent).catch(err => console.error("Ada PBS startup login error:", err));
             }, isSilent ? 2000 : 1200);
           }
+
+          // Trigger Win Grup (TTTM) login if auto-login is enabled or if startupView is win-group-request
+          if (settings.winGroupAutoLogin === true) {
+            const isSilent = (startupView !== "win-group-request");
+            setTimeout(() => {
+              runWinGroupLogin(isSilent).catch(err => console.error("Win Grup startup login error:", err));
+            }, isSilent ? 3000 : 1200);
+          }
+
+          // Load tracked tickets on startup (auto-starts tracking if active tickets exist)
+          setTimeout(() => {
+            loadWinGroupTrackedTickets().catch(err => console.error("Win Grup startup loadTracked error:", err));
+          }, 2000);
         } catch (err) {
           console.error("tramer settings check error on startup:", err);
           setTimeout(() => switchView("araclar"), 200);
@@ -3816,7 +4571,9 @@ async function loadUserSettings(isStartup = true) {
     }
   } catch (e) {
     console.error("loadUserSettings error", e);
-    switchView("araclar");
+    if (isStartup) {
+      switchView("araclar");
+    }
   }
 }
 
@@ -3824,56 +4581,123 @@ async function saveUserSettingsUI() {
   const toggleEl = document.getElementById("user-auto-capture-ruhsat");
   const existingToggleEl = document.getElementById("user-process-existing-ruhsat");
   const pathEl = document.getElementById("user-capture-path");
+  const doganiumSettingsPage = document.getElementById("doganium-settings-page");
+  const isDoganiumViewActive = doganiumSettingsPage && doganiumSettingsPage.style.display !== "none";
+
   try {
-    const existing = await ipcRenderer.invoke("get-user-settings");
+    const existing = (await ipcRenderer.invoke("get-user-settings")) || {};
+    const wasDual = Boolean(existing.doganiumDualEnable);
+
+    const doganiumSecondEnableEl = document.getElementById("user-doganium-second-enable");
+    const doganiumSecondEnable = doganiumSecondEnableEl ? doganiumSecondEnableEl.checked : Boolean(existing.doganiumSecondEnable);
+    const doganiumDualEnableEl = document.getElementById("user-doganium-dual-enable");
+    const doganiumDualEnable = doganiumSecondEnable && (doganiumDualEnableEl ? doganiumDualEnableEl.checked : Boolean(existing.doganiumDualEnable));
+
+    // Only process Dual Mode copy prompt if user is currently on the Doğanium Settings page!
+    if (isDoganiumViewActive) {
+      // Enabling Dual Mode (Toggled from OFF to ON) -> Prompt and Copy Fresh
+      if (doganiumDualEnable && !wasDual) {
+        const mainExePath = document.getElementById("user-doganium-path") ? document.getElementById("user-doganium-path").value : "";
+        const confirmCopy = confirm(`Aynı anda Çift Doğanium modunu kullanmak için 2. kopya klasörü ("...2") baştan oluşturulacaktır/kopyalanacaktır.\n\nKurulum yolu: "${mainExePath}"\n\nDevam etmek istiyor musunuz?`);
+        if (!confirmCopy) {
+          if (doganiumDualEnableEl) {
+            doganiumDualEnableEl.checked = false;
+          }
+          return;
+        }
+
+        showNotification("2. Doğanium kopyası sıfırdan oluşturuluyor, lütfen bekleyin...", "info");
+        const copyRes = await ipcRenderer.invoke("prepare-doganium-second-copy");
+        if (!copyRes || !copyRes.success) {
+          showNotification(`2. Doğanium kopyası oluşturulamadı: ${copyRes ? copyRes.message || copyRes.error : "Bilinmeyen hata"}`, "danger");
+          return;
+        }
+        showNotification("✓ 2. Doğanium kopyası başarıyla oluşturuldu.", "success");
+      } 
+      // Disabling Dual Mode (Toggled from ON to OFF) -> Delete Copy Directory
+      else if (wasDual && !doganiumDualEnable) {
+        showNotification("Çift Doğanium modu kapatıldığı için 2. kopya klasörü temizleniyor...", "info");
+        const rmRes = await ipcRenderer.invoke("remove-doganium-second-copy");
+        if (rmRes && rmRes.success) {
+          showNotification("✓ 2. Doğanium kopyası başarıyla kaldırıldı.", "success");
+        } else {
+          showNotification("⚠️ 2. Doğanium klasörü silinirken bazı dosyalar temizlenemedi.", "warning");
+        }
+      }
+    }
+
+    const getVal = (id, fallback = "") => {
+      const el = document.getElementById(id);
+      return el ? el.value : (existing[id] !== undefined ? existing[id] : fallback);
+    };
+
+    const getChecked = (id, fallback = false) => {
+      const el = document.getElementById(id);
+      return el ? el.checked : (existing[id] !== undefined ? existing[id] : fallback);
+    };
+
     const settings = {
       ...existing,
-      nameSurname: document.getElementById("user-name").value,
-      phone: document.getElementById("user-phone").value,
-      packageType: document.getElementById("user-package").value,
-      mainAgency: document.getElementById("user-agency").value,
-      adaPbsUsername: document.getElementById("user-adapbs-username").value,
-      adaPbsPassword: document.getElementById("user-adapbs-password").value,
-      autoCaptureRuhsat: toggleEl ? toggleEl.checked : true,
-      processAlreadyExistingRuhsat: existingToggleEl ? existingToggleEl.checked : true,
-      captureSavePath: pathEl ? pathEl.value : "",
+      nameSurname: getVal("user-name", existing.nameSurname || ""),
+      phone: getVal("user-phone", existing.phone || ""),
+      packageType: getVal("user-package", existing.packageType || ""),
+      mainAgency: getVal("user-agency", existing.mainAgency || ""),
+      adaPbsUsername: getVal("user-adapbs-username", existing.adaPbsUsername || ""),
+      adaPbsPassword: getVal("user-adapbs-password", existing.adaPbsPassword || ""),
+      adaPbsAutoOpen: getChecked("user-adapbs-auto-open", existing.adaPbsAutoOpen === true),
+      autoCaptureRuhsat: toggleEl ? toggleEl.checked : (existing.autoCaptureRuhsat !== false),
+      processAlreadyExistingRuhsat: existingToggleEl ? existingToggleEl.checked : (existing.processAlreadyExistingRuhsat !== false),
+      captureSavePath: pathEl ? pathEl.value : (existing.captureSavePath || ""),
 
       // Quick App settings
-      doganiumPath: document.getElementById("user-doganium-path").value,
-      doganiumUser: document.getElementById("user-doganium-user").value,
-      doganiumPass: document.getElementById("user-doganium-pass").value,
-      doganiumSecret: document.getElementById("user-doganium-secret").value,
-      doganiumSecondEnable: document.getElementById("user-doganium-second-enable").checked,
-      doganiumUser2: document.getElementById("user-doganium-user2").value,
-      doganiumPass2: document.getElementById("user-doganium-pass2").value,
-      doganiumSecret2: document.getElementById("user-doganium-secret2").value,
+      doganiumPath: getVal("user-doganium-path", existing.doganiumPath || ""),
+      doganiumUser: getVal("user-doganium-user", existing.doganiumUser || ""),
+      doganiumPass: getVal("user-doganium-pass", existing.doganiumPass || ""),
+      doganiumSecret: getVal("user-doganium-secret", existing.doganiumSecret || ""),
+      doganiumSecondEnable: doganiumSecondEnable,
+      doganiumDualEnable: doganiumDualEnable,
+      doganiumUser2: getVal("user-doganium-user2", existing.doganiumUser2 || ""),
+      doganiumPass2: getVal("user-doganium-pass2", existing.doganiumPass2 || ""),
+      doganiumSecret2: getVal("user-doganium-secret2", existing.doganiumSecret2 || ""),
 
-      potusPath: document.getElementById("user-potus-path").value,
-      potusUser: document.getElementById("user-potus-reconciliation-username") ? document.getElementById("user-potus-reconciliation-username").value : (existing.potusUser || ""),
-      potusPass: document.getElementById("user-potus-reconciliation-password") ? document.getElementById("user-potus-reconciliation-password").value : (existing.potusPass || ""),
-      potusSecondEnable: document.getElementById("user-potus-second-enable").checked,
-      potusUser2: document.getElementById("user-potus-user2").value,
-      potusPass2: document.getElementById("user-potus-pass2").value,
+      potusPath: getVal("user-potus-path", existing.potusPath || ""),
+      potusUser: getVal("user-potus-reconciliation-username", existing.potusUser || ""),
+      potusPass: getVal("user-potus-reconciliation-password", existing.potusPass || ""),
+      potusSecondEnable: getChecked("user-potus-second-enable", existing.potusSecondEnable === true),
+      potusUser2: getVal("user-potus-user2", existing.potusUser2 || ""),
+      potusPass2: getVal("user-potus-pass2", existing.potusPass2 || ""),
 
-      potusReconciliationUsername: document.getElementById("user-potus-reconciliation-username") ? document.getElementById("user-potus-reconciliation-username").value : (existing.potusReconciliationUsername || ""),
-      potusReconciliationPassword: document.getElementById("user-potus-reconciliation-password") ? document.getElementById("user-potus-reconciliation-password").value : (existing.potusReconciliationPassword || ""),
-      potusFollowRequests: document.getElementById("user-potus-follow-requests") ? document.getElementById("user-potus-follow-requests").checked : (existing.potusFollowRequests === true),
-      potusAutoOpen: document.getElementById("user-potus-auto-open") ? document.getElementById("user-potus-auto-open").checked : (existing.potusAutoOpen !== false),
+      potusReconciliationUsername: getVal("user-potus-reconciliation-username", existing.potusReconciliationUsername || ""),
+      potusReconciliationPassword: getVal("user-potus-reconciliation-password", existing.potusReconciliationPassword || ""),
+      potusFollowRequests: getChecked("user-potus-follow-requests", existing.potusFollowRequests === true),
+      potusAutoOpen: getChecked("user-potus-auto-open", existing.potusAutoOpen !== false),
       potusMaxZeyil: document.getElementById("user-potus-max-zeyil") ? Math.max(0, Math.min(25, Number(document.getElementById("user-potus-max-zeyil").value || 5))) : (existing.potusMaxZeyil !== undefined ? existing.potusMaxZeyil : 5),
       potusMaxYenileme: document.getElementById("user-potus-max-yenileme") ? Math.max(0, Math.min(25, Number(document.getElementById("user-potus-max-yenileme").value || 5))) : (existing.potusMaxYenileme !== undefined ? existing.potusMaxYenileme : 5),
-      potusAutoSaveResults: document.getElementById("user-potus-auto-save-results") ? document.getElementById("user-potus-auto-save-results").checked : (existing.potusAutoSaveResults === true)
+      potusAutoSaveResults: getChecked("user-potus-auto-save-results", existing.potusAutoSaveResults === true),
+
+      // Win Grup (TTTM) settings
+      winGroupUsername: getVal("user-wingroup-username", existing.winGroupUsername || ""),
+      winGroupPassword: getVal("user-wingroup-password", existing.winGroupPassword || ""),
+      winGroupSecretKey: getVal("user-wingroup-secret", existing.winGroupSecretKey || ""),
+      winGroupAutoLogin: getChecked("user-wingroup-autologin", existing.winGroupAutoLogin === true),
+      winGroupRefreshInterval: document.getElementById("user-wingroup-refresh-interval") ? Math.max(1, Math.min(60, Number(document.getElementById("user-wingroup-refresh-interval").value || 5))) : (existing.winGroupRefreshInterval !== undefined ? existing.winGroupRefreshInterval : 5),
+      winGroupSound: getVal("user-wingroup-sound", existing.winGroupSound || "chime")
     };
     const result = await ipcRenderer.invoke("save-user-settings", settings);
     if (result && result.success) {
-      alert("Kullanıcı ayarlarınız başarıyla kaydedildi.");
+      showNotification("✓ Kullanıcı ayarlarınız başarıyla kaydedildi.", "success");
       checkAgencyForAdaPbs(settings.mainAgency);
-      await loadUserSettings(false); // Refresh UI only (no startup logins)
-      startQuickAppStatusCheck(); // Refresh quick app status indicator
+      await loadUserSettings(false);
+      if (typeof onWinGroupRefreshIntervalChange === "function") {
+        onWinGroupRefreshIntervalChange();
+      }
+      startQuickAppStatusCheck();
     } else {
-      alert("Hata: " + (result ? result.error : "Bilinmeyen hata"));
+      showNotification("Hata: " + (result ? result.error : "Bilinmeyen hata"), "danger");
     }
   } catch (e) {
-    console.error(e);
+    console.error("saveUserSettingsUI error:", e);
+    showNotification("Ayar kaydetme hatası: " + (e.message || e), "danger");
   }
 }
 
@@ -3921,393 +4745,13 @@ function adaPbsReload() {
   if (wv) wv.reload();
 }
 
-// ANK GROUP Potus Controllers
-function ankGroupPotusBack() {
-  const wv = document.getElementById("ank-group-potus-webview");
-  if (wv && wv.canGoBack()) wv.goBack();
-}
-function ankGroupPotusForward() {
-  const wv = document.getElementById("ank-group-potus-webview");
-  if (wv && wv.canGoForward()) wv.goForward();
-}
-function ankGroupPotusReload() {
-  const wv = document.getElementById("ank-group-potus-webview");
-  if (wv) wv.reload();
-}
-
-function applyAnkGroupPotusFilters() {
-  const hideBasarili = document.getElementById('filter-potus-hide-basarili')?.checked || false;
-  const hideZatenEkli = document.getElementById('filter-potus-hide-zaten-ekli')?.checked || false;
-  const rows = document.querySelectorAll('#ank-group-potus-result-body tr');
-  rows.forEach(row => {
-    const status = row.getAttribute('data-status') || '';
-    let hidden = false;
-    if (hideBasarili && status === 'basarili') hidden = true;
-    if (hideZatenEkli && status === 'zaten-ekli') hidden = true;
-    row.style.display = hidden ? 'none' : '';
-  });
-}
-
 // ── Poliçe Bağlama Durdurma (Tüm Acenteler) ──────────────────────────────────
-let _potusBindingAborted = false;
 let _adaPbsBindingAborted = false;
 
 function stopPoliceBinding(agency) {
-  if (agency === 'potus') {
-    _potusBindingAborted = true;
-    showNotification('Potus poliçe bağlama durduruldu.', 'warning');
-  } else if (agency === 'ada-pbs') {
+  if (agency === 'ada-pbs') {
     _adaPbsBindingAborted = true;
     showNotification('ADA PBS poliçe bağlama durduruldu.', 'warning');
-  }
-}
-
-async function startAnkGroupPotusBinding() {
-  _potusBindingAborted = false;
-  const settings = await ipcRenderer.invoke("get-user-settings").catch(() => ({}));
-  const raw = document.getElementById("ank-group-potus-policeler").value || "";
-  const lines = raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  if (!lines.length) {
-    alert("Lütfen en az bir poliçe numarası girin.");
-    return;
-  }
-
-  const wv = document.getElementById("ank-group-potus-webview");
-  if (!wv) {
-    alert("ANK GROUP Potus webview bulunamadı.");
-    return;
-  }
-
-  const currentUrl = wv.getURL && wv.getURL();
-  if (!currentUrl || !currentUrl.includes("potus.sigortashop.com")) {
-    alert("Lütfen önce ANK GROUP Potus sayfasını açın ve oturumunuzu yükleyin.");
-    return;
-  }
-
-  const resultBody = document.getElementById("ank-group-potus-result-body");
-  // resultBody.innerHTML = ""; // DO NOT clear the previous results, append instead
-  document.getElementById("ank-group-potus-result-section").style.display = "block";
-
-  // Durdur butonunu göster
-  const stopBtn = document.getElementById("btn-potus-stop-binding");
-  if (stopBtn) stopBtn.style.display = "inline-block";
-
-  // Inline progress bar
-  const progressBar = document.getElementById("ank-group-potus-progress-bar");
-  const progressFill = document.getElementById("ank-group-potus-progress-fill");
-  const progressText = document.getElementById("ank-group-potus-progress-text");
-  if (progressBar) {
-    progressBar.style.display = "block";
-    progressFill.style.width = "0%";
-    progressText.textContent = `0 / ${lines.length} poliçe işleniyor...`;
-  }
-  document.getElementById("ank-group-potus-result-summary").textContent =
-    `0 / ${lines.length} poliçe işlendi`;
-
-  const basariliList = [];
-
-  // Helper function to execute post binding request inside webview
-  const executeBindingFetch = async (cleanPNo, cleanZNo, cleanYNo, tokenVal) => {
-    const executeBindingScript = `
-      (async function() {
-        try {
-          const formData = new FormData();
-          formData.append("PoliceNo", "${cleanPNo}");
-          formData.append("ZeylNo", "${cleanZNo}");
-          formData.append("YenilemeNo", "${cleanYNo}");
-          formData.append("__RequestVerificationToken", "${tokenVal}");
-
-          const response = await fetch('/Consensus/Production/0', {
-            method: 'POST',
-            body: formData
-          });
-
-          if (!response.ok) {
-            return { success: false, status: 'HATA', message: 'HTTP Hatası: ' + response.status };
-          }
-
-          const resJson = await response.json();
-          return { success: true, data: resJson };
-        } catch(err) {
-          return { success: false, status: 'HATA', message: err.message || String(err) };
-        }
-      })()
-    `;
-    return await wv.executeJavaScript(executeBindingScript);
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    if (_potusBindingAborted) {
-      showNotification(`Bağlama ${i} / ${lines.length} poliçede durduruldu.`, 'warning');
-      break;
-    }
-    const rawPolicy = lines[i];
-    
-    // Parse line into PoliceNo, ZeylNo, YenilemeNo
-    const parts = rawPolicy.split(/[\s\/\-\t]+/);
-    const cleanPoliceNo = parts[0] ? parts[0].replace(/[^0-9]/g, "") : "";
-    let cleanZeylNo = "0";
-    let cleanYenilemeNo = "0";
-    if (parts.length > 1) {
-      cleanZeylNo = parts[1].replace(/[^0-9]/g, "") || "0";
-    }
-    if (parts.length > 2) {
-      cleanYenilemeNo = parts[2].replace(/[^0-9]/g, "") || "0";
-    }
-
-    // Update progress
-    const pct = Math.round((i / lines.length) * 100);
-    if (progressFill) {
-      progressFill.style.width = pct + "%";
-      progressText.textContent = `${i + 1} / ${lines.length} işleniyor: ${cleanPoliceNo} (Zeyl: ${cleanZeylNo}, Yenileme: ${cleanYenilemeNo})`;
-    }
-
-    if (!cleanPoliceNo) {
-      const row = document.createElement("tr");
-      row.className = "table-danger-row";
-      row.setAttribute("data-status", "diger");
-      row.innerHTML = `
-        <td><strong>${rawPolicy}</strong></td>
-        <td><span class="badge bg-danger py-1 px-2"><i class="fa-solid fa-circle-xmark me-1"></i>HATA</span></td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td class="text-center"><button class="btn btn-sm btn-link text-danger p-0 border-0" onclick="deletePotusRow(this)" title="Sil"><i class="fa-solid fa-trash-can"></i></button></td>
-      `;
-      resultBody.prepend(row);
-      applyAnkGroupPotusFilters();
-      continue;
-    }
-
-    try {
-      // Get Anti-Forgery Token
-      const tokenScript = `
-        (function() {
-          const input = document.querySelector('input[name="__RequestVerificationToken"]');
-          return input ? input.value : '';
-        })()
-      `;
-      const token = await wv.executeJavaScript(tokenScript);
-
-      // Helper function to check if response means success or already added
-      const isSuccessResponse = (res) => {
-        if (!res || !res.success || !res.data) return false;
-        const gid = res.data.gid;
-        const msg = String(res.data.mesaj || "").toLowerCase();
-        // Check gid as 0 (success) or 2 (already added). Compare loosely (string/number)
-        if (gid == 0 || gid == 2) return true;
-        // Check text fallbacks
-        if (msg.includes("zaten") || msg.includes("eklenmiş") || msg.includes("kayıtlı") || msg.includes("önce")) return true;
-        return false;
-      };
-
-      let successData = null;
-      let usedZeylNo = "0";
-      let usedYenilemeNo = "0";
-
-      // 1. Her zaman ilk olarak 0-0 kombinasyonunu öncelikli olarak dene
-      let result = await executeBindingFetch(cleanPoliceNo, "0", "0", token);
-      console.log("Potus policy initial bind 0-0 raw response:", JSON.stringify(result));
-
-      if (isSuccessResponse(result)) {
-        successData = result.data;
-      } else {
-        // Eğer 0-0 başarısız olursa ve satırdan okunan değerler 0-0'dan farklıysa, satırdaki değerleri dene
-        if (cleanZeylNo !== "0" || cleanYenilemeNo !== "0") {
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          const lineResult = await executeBindingFetch(cleanPoliceNo, cleanZeylNo, cleanYenilemeNo, token);
-          console.log(`Potus parsed line combo (Zeyil: ${cleanZeylNo}, Yenileme: ${cleanYenilemeNo}) response:`, JSON.stringify(lineResult));
-          if (isSuccessResponse(lineResult)) {
-            successData = lineResult.data;
-            usedZeylNo = cleanZeylNo;
-            usedYenilemeNo = cleanYenilemeNo;
-          }
-        }
-
-        // Hala başarı elde edilemediyse, diğer tüm kombinasyonları sırayla dene
-        if (!successData) {
-          if (progressText) {
-            progressText.innerHTML = `<span class="badge bg-warning text-dark me-1 animate-pulse"><i class="fa-solid fa-circle-nodes me-1"></i>KOMBO</span> ${cleanPoliceNo} için Zeyil ve Yenile No olasılıkları deneniyor...`;
-          }
-
-          const maxZeyil = Math.max(0, Math.min(25, Number(settings.potusMaxZeyil !== undefined ? settings.potusMaxZeyil : 5)));
-          const maxYenileme = Math.max(0, Math.min(25, Number(settings.potusMaxYenileme !== undefined ? settings.potusMaxYenileme : 5)));
-
-          const combinations = [];
-          for (let z = 0; z <= maxZeyil; z++) {
-            for (let y = 0; y <= maxYenileme; y++) {
-              // 0-0 ve satırdan okunan değerleri zaten denedik, onları atla
-              if ((z === 0 && y === 0) || (String(z) === cleanZeylNo && String(y) === cleanYenilemeNo)) continue;
-              combinations.push({ z: String(z), y: String(y) });
-            }
-          }
-
-          // Sort combinations by z + y (lower sum first)
-          combinations.sort((a, b) => {
-            const sumA = Number(a.z) + Number(a.y);
-            const sumB = Number(b.z) + Number(b.y);
-            if (sumA !== sumB) return sumA - sumB;
-            if (Number(a.z) !== Number(b.z)) return Number(a.z) - Number(b.z);
-            return Number(a.y) - Number(b.y);
-          });
-
-          for (const comb of combinations) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            const fbResult = await executeBindingFetch(cleanPoliceNo, comb.z, comb.y, token);
-            console.log(`Potus fallback combo (Zeyil: ${comb.z}, Yenileme: ${comb.y}) response:`, JSON.stringify(fbResult));
-            if (isSuccessResponse(fbResult)) {
-              successData = fbResult.data;
-              usedZeylNo = comb.z;
-              usedYenilemeNo = comb.y;
-              break;
-            }
-          }
-        }
-      }
-
-      let status = "diger";
-      let badge = "";
-      let customerName = "-";
-      let sirket = "-";
-      let brans = "-";
-      let netBrut = "-";
-      let komisyon = "-";
-
-      if (successData) {
-        const msg = String(successData.mesaj || "").toLowerCase();
-        const gid = successData.gid;
-        
-        // "zaten-ekli" durumunu belirlerken başarı mesajlarında da geçebilecek "eklenmiş/kayıtlı" kelimelerini doğrudan aramıyoruz.
-        // Bunun yerine "zaten", "önce" kelimelerini veya gid = 2 bilgisini kontrol ediyoruz.
-        if (msg.includes("zaten") || msg.includes("önce") || gid == 2) {
-          status = "zaten-ekli";
-          badge = `<span class="badge bg-info py-1 px-2"><i class="fa-solid fa-circle-info me-1"></i>ZATEN EKLİ</span>`;
-        } else {
-          status = "basarili";
-          badge = `<span class="badge bg-success py-1 px-2"><i class="fa-solid fa-circle-check me-1"></i>BAŞARILI</span>`;
-        }
-        basariliList.push(rawPolicy);
-
-        // Parse fields from response HTML
-        if (successData.html) {
-          try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(successData.html, 'text/html');
-            const tableRows = doc.querySelectorAll('#Produced tbody tr');
-            for (const r of tableRows) {
-              const tds = r.querySelectorAll('td');
-              if (tds.length >= 13) {
-                const rowPolicyNo = tds[5].textContent.trim();
-                if (rowPolicyNo === cleanPoliceNo) {
-                  sirket = fixTurkishChars(tds[2].textContent.trim());
-                  brans = fixTurkishChars(tds[3].textContent.trim());
-                  customerName = fixTurkishChars(tds[4].textContent.trim());
-                  const netVal = tds[9].textContent.trim();
-                  const brutVal = tds[10].textContent.trim();
-                  netBrut = `${netVal} / ${brutVal}`;
-                  
-                  let komText = tds[12].textContent.trim();
-                  komText = komText.split(/\s+/)[0];
-                  komisyon = komText;
-                  break;
-                }
-              }
-            }
-          } catch(e) {
-            console.error("Müşteri verileri ayrıştırılamadı:", e);
-          }
-        }
-      } else {
-        status = "diger";
-        badge = `<span class="badge bg-danger py-1 px-2"><i class="fa-solid fa-circle-xmark me-1"></i>BULUNAMADI</span>`;
-      }
-
-      // Add row to result table
-      const row = document.createElement("tr");
-      row.setAttribute("data-status", status);
-      if (status === "basarili") row.className = "table-success-row";
-      else if (status === "zaten-ekli") row.className = "table-info-row";
-      else row.className = "table-danger-row";
-
-      row.innerHTML = `
-        <td><strong>${cleanPoliceNo}</strong> <small class="text-muted">(Zeyl: ${usedZeylNo}, Yen: ${usedYenilemeNo})</small></td>
-        <td>${badge}</td>
-        <td>${customerName}</td>
-        <td>${sirket}</td>
-        <td>${brans}</td>
-        <td>${netBrut}</td>
-        <td><strong>${komisyon}</strong></td>
-        <td class="text-center"><button class="btn btn-sm btn-link text-danger p-0 border-0" onclick="deletePotusRow(this)" title="Sil"><i class="fa-solid fa-trash-can"></i></button></td>
-      `;
-      resultBody.prepend(row);
-      applyAnkGroupPotusFilters();
-
-    } catch (err) {
-      console.error("[POTUS BIND LOOP EXCEPTION]:", err);
-      const row = document.createElement("tr");
-      row.className = "table-danger-row";
-      row.setAttribute("data-status", "diger");
-      row.innerHTML = `
-        <td><strong>${cleanPoliceNo}</strong></td>
-        <td><span class="badge bg-danger py-1 px-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>HATA</span></td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td class="text-center"><button class="btn btn-sm btn-link text-danger p-0 border-0" onclick="deletePotusRow(this)" title="Sil"><i class="fa-solid fa-trash-can"></i></button></td>
-      `;
-      resultBody.prepend(row);
-      applyAnkGroupPotusFilters();
-    }
-
-    // Delay a bit to prevent rate limit/congestion
-    await new Promise((resolve) => setTimeout(resolve, 800));
-  }
-
-  // Update final progress
-  updatePotusResultsCount();
-
-  if (progressBar && progressFill && progressText) {
-    progressFill.style.width = "100%";
-    progressFill.classList.remove("progress-bar-animated");
-    progressText.textContent = `Tamamlandı — ${lines.length} poliçe işlendi.`;
-    setTimeout(() => {
-      progressBar.style.display = "none";
-      progressFill.classList.add("progress-bar-animated");
-    }, 2000);
-  }
-
-  if (basariliList.length > 0) {
-    const updatedLines = raw
-      .split(/\r?\n/)
-      .filter((line) => {
-        const trimmed = line.trim();
-        return trimmed && !basariliList.includes(trimmed);
-      });
-    document.getElementById("ank-group-potus-policeler").value = updatedLines.join("\n");
-  }
-
-  showNotification(`İşlem tamamlandı. ${basariliList.length} poliçe başarıyla bağlandı/zaten ekli.`, 'success');
-
-  // Durdur butonunu gizle
-  const stopBtnEnd = document.getElementById("btn-potus-stop-binding");
-  if (stopBtnEnd) stopBtnEnd.style.display = "none";
-
-  // Otomatik Kaydet ayarı kontrolü
-  if (settings.potusAutoSaveResults === true) {
-    try {
-      if (typeof exportPotusReconciliationResults === 'function') {
-        exportPotusReconciliationResults();
-      }
-    } catch (e) {
-      console.error('Otomatik kaydetme hatası:', e);
-    }
   }
 }
 
@@ -4644,7 +5088,7 @@ function ensureWebviewReady(wv) {
       resolve();
     };
     wv.addEventListener("dom-ready", onReady);
-    
+
     // Safety timeout in case dom-ready never fires or already fired
     setTimeout(resolve, 5000);
   });
@@ -4786,27 +5230,27 @@ function loadWebviewURL(wv, targetUrl) {
   });
 }
 
-function triggerSequentialPotusLogin() {
-  if (window.__sequentialPotusLoginTriggered) {
-    console.log("Sequential trigger: Potus login already triggered once this session. Bypassing.");
+// ── Genel Sıralı Açılış Mekanizması (Tramer sonrası ikincil modül geçişi) ──────
+function triggerSequentialModuleLogin() {
+  if (window.__sequentialModuleLoginTriggered) {
+    console.log("Sequential trigger: Secondary module login already triggered once this session. Bypassing.");
     return;
   }
-  window.__sequentialPotusLoginTriggered = true;
+  window.__sequentialModuleLoginTriggered = true;
 
   ipcRenderer.invoke("get-user-settings").then((settings) => {
     const agency = settings.mainAgency || "";
-    if (agency.includes("Sigorta Shop")) {
-      if (settings.potusAutoOpen !== false) {
-        console.log("Sequential trigger: Switching to Potus view and starting login...");
-        switchView("ank-group-potus");
-        
-        // Wait 1.5 seconds for the view to switch and render fully, then run login visibly
-        setTimeout(() => {
-          runAnkGroupPotusLogin(false).catch(err => console.error("Potus sequential login error:", err));
-        }, 1500);
-      } else {
-        console.info("Potus sequential trigger bypassed: potusAutoOpen is false.");
-      }
+    if (agency.includes("Timurlar") && settings.adaPbsAutoOpen === true) {
+      console.log("Sequential trigger: Switching to Katip PBS (ADA PBS) view and starting login...");
+      switchView("ada-pbs");
+
+      setTimeout(() => {
+        if (typeof runAdaPbsLogin === "function") {
+          runAdaPbsLogin(false).catch(err => console.error("ADA PBS sequential login error:", err));
+        }
+      }, 1500);
+    } else {
+      console.log("Sequential trigger: Katip PBS auto-open is disabled or user is not Timurlar. Skipping secondary auto-login.");
     }
   });
 }
@@ -4833,9 +5277,9 @@ async function runAnkGroupPotusLogin(silent = false) {
 
   // Fast "already logged in" check — first by URL, then immediately by DOM
   const currentUrl = wv.getURL ? wv.getURL() : "";
-  const isOnLoggedInUrl = currentUrl && 
-    !currentUrl.includes("giris") && 
-    !currentUrl.includes("Login") && 
+  const isOnLoggedInUrl = currentUrl &&
+    !currentUrl.includes("giris") &&
+    !currentUrl.includes("Login") &&
     !currentUrl.includes("Account") &&
     !currentUrl.includes("about:blank");
 
@@ -4844,7 +5288,7 @@ async function runAnkGroupPotusLogin(silent = false) {
     let hasNavbar = false;
     try {
       hasNavbar = await wv.executeJavaScript("!!document.querySelector('.navbar-right')").catch(() => false);
-    } catch(e) {}
+    } catch (e) { }
 
     if (hasNavbar) {
       console.info("Potus is already logged in (navbar-right found).");
@@ -4859,7 +5303,7 @@ async function runAnkGroupPotusLogin(silent = false) {
   }
 
   const isLoginPage = currentUrl.includes("giris") || currentUrl.includes("Login") || currentUrl.includes("login") || currentUrl.includes("Account");
-  
+
   if (!isLoginPage) {
     if (!silent) showLoading("Potus Giriş sayfasına yönlendiriliyor...");
     try {
@@ -4981,7 +5425,7 @@ async function runAnkGroupPotusLogin(silent = false) {
       })()
     `;
     await wv.executeJavaScript(clickScript);
-    
+
     // Check login success after click
     setTimeout(async () => {
       try {
@@ -5000,7 +5444,7 @@ async function runAnkGroupPotusLogin(silent = false) {
         } else {
           console.warn("Potus login element .navbar-right not found yet.");
         }
-      } catch(e) {
+      } catch (e) {
         console.error("Error checking Potus login status:", e);
       }
       if (!silent) hideLoading();
@@ -5730,11 +6174,11 @@ let cropSelectorInitialized = false;
 async function getEmulatorWindowScreenshot() {
   const windowTitle = document.getElementById("tramer-otp-window-title").value.trim();
   if (!windowTitle) {
-    alert("Lütfen önce emülatör pencere adını girin.");
+    showNotification("Lütfen önce emülatör pencere adını girin.", "warning");
     return;
   }
 
-  showLoading("Emülatör penceresi yakalanıyor...");
+  showLoading("Emülatör penceresi yakalanıyor ve okunuyor...");
 
   try {
     const result = await ipcRenderer.invoke("get-emulator-window-screenshot", {
@@ -5744,23 +6188,41 @@ async function getEmulatorWindowScreenshot() {
     hideLoading();
 
     if (!result.success) {
-      alert("Hata: " + result.error);
+      showNotification("Emülatör penceresi okunamadı. Lütfen pencereyi biraz hareket ettirip ekranda görünür yapın.", "warning");
+      const previewText = document.getElementById("tramer-otp-preview-text");
+      if (previewText) {
+        previewText.className = "small fw-bold mt-2 text-warning";
+        previewText.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1"></i> Emülatör penceresi okunamadı. Lütfen emülatör penceresini biraz hareket ettirip ekranda görünür yapın.`;
+      }
       return;
     }
 
     const container = document.getElementById("otp-crop-selector-container");
     const screenshotImg = document.getElementById("otp-full-screenshot");
 
-    container.style.display = "block";
+    const fullModeEl = document.getElementById("tramer-otp-mode-full");
+    const isFull = fullModeEl && fullModeEl.checked;
+
+    if (!isFull) {
+      container.style.display = "block";
+    } else {
+      container.style.display = "none";
+    }
+
     screenshotImg.src = result.dataUrl;
 
     screenshotImg.onload = () => {
-      initOtpCropSelector();
+      if (!isFull) {
+        initOtpCropSelector();
+      }
     };
+
+    // Tam pencere veya kırpma OCR önizlemesini ve ham metin görüntüsünü derhal çalıştır
+    previewTramerOtpCapture(true);
 
   } catch (err) {
     hideLoading();
-    alert("Ekran görüntüsü alınamadı: " + err.message);
+    showNotification("Ekran görüntüsü alınamadı: " + err.message, "warning");
   }
 }
 
@@ -6150,7 +6612,7 @@ function initializeApp() {
             // Could be a dashboard/other page — still try to sync dark mode
             syncPotusDarkMode();
           }
-        } catch(e) {
+        } catch (e) {
           console.error("Potus state check error:", e);
         }
       };
@@ -6170,7 +6632,7 @@ function initializeApp() {
             } catch(e){}
           })()
         `;
-        potusWv.executeJavaScript(script).catch(e => {});
+        potusWv.executeJavaScript(script).catch(e => { });
       };
 
       potusWv.addEventListener("dom-ready", () => {
@@ -6364,6 +6826,34 @@ function initPdfMergePage() {
         pasteClipboardPdfs();
       }
     }
+    // Ctrl + Shift + F12: Aktif Webview DevTools aç
+    if (e.ctrlKey && e.shiftKey && (e.key === 'F12' || e.keyCode === 123)) {
+      e.preventDefault();
+      try {
+        const wv = (typeof getActiveTramerWebview === 'function') ? getActiveTramerWebview() : null;
+        if (wv && typeof wv.openDevTools === 'function') {
+          wv.openDevTools();
+          if (typeof showNotification === 'function') {
+            showNotification("Webview DevTools açıldı.", "info");
+          }
+        } else {
+          // Fallback: Bulunan ilk webview'i açmayı dene
+          const anyWv = document.querySelector('webview');
+          if (anyWv && typeof anyWv.openDevTools === 'function') {
+            anyWv.openDevTools();
+            if (typeof showNotification === 'function') {
+              showNotification("İlk bulunan Webview DevTools açıldı.", "info");
+            }
+          } else {
+            if (typeof showNotification === 'function') {
+              showNotification("Aktif webview bulunamadı veya DevTools desteklenmiyor.", "warning");
+            }
+          }
+        }
+      } catch (err) {
+        console.error("DevTools open error:", err);
+      }
+    }
   });
 
   // CAPTURING PHASE (true) — global handler'lardan ÖNCE tetiklenir
@@ -6434,7 +6924,7 @@ function extractPathsFromDrop(e) {
     if (file.path) {
       filePath = file.path;
     }
-    
+
     // 2nd priority: Electron webUtils (Electron 32+)
     if (!filePath && typeof webUtils !== "undefined" && webUtils && typeof webUtils.getPathForFile === "function") {
       try {
@@ -6848,7 +7338,7 @@ function toggleAdaPbsPanel() {
     splitter.style.display = 'none';
     left.style.width = '100%';
     left.style.flex = '1';
-    
+
     const btn = document.getElementById('btn-ada-pbs-toggle-panel');
     if (btn) {
       btn.classList.remove('btn-outline-secondary');
@@ -6857,10 +7347,10 @@ function toggleAdaPbsPanel() {
   } else {
     right.style.display = 'flex';
     splitter.style.display = 'block';
-    
+
     const savedW = right.dataset.savedWidth ? parseFloat(right.dataset.savedWidth) : 360;
     right.style.width = savedW + 'px';
-    
+
     const container = document.getElementById('ada-pbs-split-container');
     if (container) {
       const total = container.getBoundingClientRect().width;
@@ -6868,7 +7358,7 @@ function toggleAdaPbsPanel() {
       left.style.width = leftW + 'px';
       left.style.flex = 'none';
     }
-    
+
     const btn = document.getElementById('btn-ada-pbs-toggle-panel');
     if (btn) {
       btn.classList.remove('btn-secondary');
@@ -6889,7 +7379,7 @@ function togglePotusPanel() {
     splitter.style.display = 'none';
     left.style.width = '100%';
     left.style.flex = '1';
-    
+
     const btn = document.getElementById('btn-potus-toggle-panel');
     if (btn) {
       btn.classList.remove('btn-outline-secondary');
@@ -6898,10 +7388,10 @@ function togglePotusPanel() {
   } else {
     right.style.display = 'flex';
     splitter.style.display = 'block';
-    
+
     const savedW = right.dataset.savedWidth ? parseFloat(right.dataset.savedWidth) : 360;
     right.style.width = savedW + 'px';
-    
+
     const container = document.getElementById('ank-group-potus-split-container');
     if (container) {
       const total = container.getBoundingClientRect().width;
@@ -6909,7 +7399,7 @@ function togglePotusPanel() {
       left.style.width = leftW + 'px';
       left.style.flex = 'none';
     }
-    
+
     const btn = document.getElementById('btn-potus-toggle-panel');
     if (btn) {
       btn.classList.remove('btn-secondary');
@@ -7077,6 +7567,14 @@ async function openSetupWizard(settings, isManual = false) {
     if (wizPtsPath) wizPtsPath.value = settings.potusPath || "C:\\Program Files (x86)\\Tamirrane\\Potus\\PotusDesktop.exe";
     if (wizPtsUser) wizPtsUser.value = settings.potusUser || "";
     if (wizPtsPass) wizPtsPass.value = settings.potusPass || "";
+
+    const wizWgUser = document.getElementById("wiz-wingroup-user");
+    const wizWgPass = document.getElementById("wiz-wingroup-pass");
+    const wizWgSecret = document.getElementById("wiz-wingroup-secret");
+
+    if (wizWgUser) wizWgUser.value = settings.winGroupUsername || "";
+    if (wizWgPass) wizWgPass.value = settings.winGroupPassword || "";
+    if (wizWgSecret) wizWgSecret.value = settings.winGroupSecretKey || "";
   } catch (err) {
     console.error("openSetupWizard: error populating user settings fields:", err);
   }
@@ -7254,14 +7752,16 @@ async function wizNextStep() {
     const mainPathEl = document.getElementById("user-capture-path");
     if (mainPathEl) mainPathEl.value = wizPath;
 
-    // Show/hide wizard doganium/potus containers based on selected agency
+    // Show/hide wizard doganium/potus/wingroup containers based on selected agency
     if (wizIsTimurlar()) {
-      document.getElementById("wiz-doganium-container").style.display = "block";
-      document.getElementById("wiz-potus-container").style.display = "none";
-      document.getElementById("wiz-step-5-title").innerHTML = '<i class="fa-solid fa-bolt text-danger me-2"></i> Adım 5: Doğanium Hızlı Uygulama Ayarları (DDD)';
+      if (document.getElementById("wiz-doganium-container")) document.getElementById("wiz-doganium-container").style.display = "block";
+      if (document.getElementById("wiz-wingroup-container")) document.getElementById("wiz-wingroup-container").style.display = "block";
+      if (document.getElementById("wiz-potus-container")) document.getElementById("wiz-potus-container").style.display = "none";
+      document.getElementById("wiz-step-5-title").innerHTML = '<i class="fa-solid fa-bolt text-danger me-2"></i> Adım 5: Doğanium & Win Grup Talep Takip Ayarları';
     } else {
-      document.getElementById("wiz-doganium-container").style.display = "none";
-      document.getElementById("wiz-potus-container").style.display = "block";
+      if (document.getElementById("wiz-doganium-container")) document.getElementById("wiz-doganium-container").style.display = "none";
+      if (document.getElementById("wiz-wingroup-container")) document.getElementById("wiz-wingroup-container").style.display = "none";
+      if (document.getElementById("wiz-potus-container")) document.getElementById("wiz-potus-container").style.display = "block";
       document.getElementById("wiz-step-5-title").innerHTML = '<i class="fa-solid fa-rocket text-info me-2"></i> Adım 5: Potus Hızlı Uygulama Ayarları (PPP)';
     }
 
@@ -7274,22 +7774,14 @@ async function wizNextStep() {
 }
 
 async function wizSkipQuickAppStep() {
-  if (wizIsTimurlar()) {
-    document.getElementById("wiz-doganium-path").value = "";
-    document.getElementById("wiz-doganium-user").value = "";
-    document.getElementById("wiz-doganium-pass").value = "";
-    document.getElementById("wiz-doganium-secret").value = "";
-  } else {
-    document.getElementById("wiz-potus-path").value = "";
-    document.getElementById("wiz-potus-user").value = "";
-    document.getElementById("wiz-potus-pass").value = "";
-  }
-  await wizSaveAndComplete();
+  await wizSaveAndComplete(true);
 }
 
-async function wizSaveAndComplete() {
+async function wizSaveAndComplete(isSkipped = false) {
   showLoading("Hızlı kurulum ayarları kaydediliyor...");
   try {
+    const existingSettings = (await ipcRenderer.invoke("get-user-settings")) || {};
+
     const proxyIpEl = document.getElementById("wiz-tramer-proxy-ip");
     const proxyPortEl = document.getElementById("wiz-tramer-proxy-port");
     const tramerUserEl = document.getElementById("wiz-tramer-username");
@@ -7363,6 +7855,31 @@ async function wizSaveAndComplete() {
     const potusUser = potusUserEl ? potusUserEl.value.trim() : "";
     const potusPass = potusPassEl ? potusPassEl.value : "";
 
+    const winGroupUserEl = document.getElementById("wiz-wingroup-user");
+    const winGroupPassEl = document.getElementById("wiz-wingroup-pass");
+    const winGroupSecretEl = document.getElementById("wiz-wingroup-secret");
+
+    const winGroupUser = winGroupUserEl ? winGroupUserEl.value.trim() : "";
+    const winGroupPass = winGroupPassEl ? winGroupPassEl.value : "";
+    const winGroupSecret = winGroupSecretEl ? winGroupSecretEl.value.trim() : "";
+
+    // Preserve existing values if fields are skipped or left blank
+    const finalDoganiumPath = (!isSkipped && doganiumPath) ? doganiumPath : (existingSettings.doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe");
+    const finalDoganiumUser = (!isSkipped && doganiumUser) ? doganiumUser : (existingSettings.doganiumUser || "");
+    const finalDoganiumPass = (!isSkipped && doganiumPass) ? doganiumPass : (existingSettings.doganiumPass || "");
+    const finalDoganiumSecret = (!isSkipped && doganiumSecret) ? doganiumSecret : (existingSettings.doganiumSecret || "");
+
+    const finalPotusPath = (!isSkipped && potusPath) ? potusPath : (existingSettings.potusPath || "C:\\Program Files (x86)\\Tamirrane\\Potus\\PotusDesktop.exe");
+    const finalPotusUser = (!isSkipped && potusUser) ? potusUser : (existingSettings.potusUser || "");
+    const finalPotusPass = (!isSkipped && potusPass) ? potusPass : (existingSettings.potusPass || "");
+
+    const finalWinGroupUser = (!isSkipped && winGroupUser) ? winGroupUser : (existingSettings.winGroupUsername || "");
+    const finalWinGroupPass = (!isSkipped && winGroupPass) ? winGroupPass : (existingSettings.winGroupPassword || "");
+    const finalWinGroupSecret = (!isSkipped && winGroupSecret) ? winGroupSecret : (existingSettings.winGroupSecretKey || "");
+
+    const finalPbsUser = pbsUser || existingSettings.adaPbsUsername || "";
+    const finalPbsPass = pbsPass || existingSettings.adaPbsPassword || "";
+
     // Copy to main settings DOM inputs
     const mainAutoEl = document.getElementById("user-auto-capture-ruhsat");
     if (mainAutoEl && wizAutoEl) mainAutoEl.checked = wizAuto;
@@ -7371,54 +7888,53 @@ async function wizSaveAndComplete() {
     const mainPathEl = document.getElementById("user-capture-path");
     if (mainPathEl && wizPathEl) mainPathEl.value = wizPath;
 
+    // Copy Win Grup wizard settings to main settings DOM inputs
+    if (document.getElementById("user-wingroup-username")) document.getElementById("user-wingroup-username").value = finalWinGroupUser;
+    if (document.getElementById("user-wingroup-password")) document.getElementById("user-wingroup-password").value = finalWinGroupPass;
+    if (document.getElementById("user-wingroup-secret")) document.getElementById("user-wingroup-secret").value = finalWinGroupSecret;
+
     // Copy Quick App settings to main settings DOM inputs
     if (document.getElementById("user-doganium-path")) {
-      document.getElementById("user-doganium-path").value = doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe";
-      if (document.getElementById("user-doganium-user")) document.getElementById("user-doganium-user").value = doganiumUser;
-      if (document.getElementById("user-doganium-pass")) document.getElementById("user-doganium-pass").value = doganiumPass;
-      if (document.getElementById("user-doganium-secret")) document.getElementById("user-doganium-secret").value = doganiumSecret;
+      document.getElementById("user-doganium-path").value = finalDoganiumPath;
+      if (document.getElementById("user-doganium-user")) document.getElementById("user-doganium-user").value = finalDoganiumUser;
+      if (document.getElementById("user-doganium-pass")) document.getElementById("user-doganium-pass").value = finalDoganiumPass;
+      if (document.getElementById("user-doganium-secret")) document.getElementById("user-doganium-secret").value = finalDoganiumSecret;
     }
     if (document.getElementById("user-potus-path")) {
-      document.getElementById("user-potus-path").value = potusPath || "C:\\Program Files (x86)\\Tamirrane\\Potus\\PotusDesktop.exe";
-      if (document.getElementById("user-potus-user")) document.getElementById("user-potus-user").value = potusUser;
-      if (document.getElementById("user-potus-pass")) document.getElementById("user-potus-pass").value = potusPass;
-      
+      document.getElementById("user-potus-path").value = finalPotusPath;
+      if (document.getElementById("user-potus-user")) document.getElementById("user-potus-user").value = finalPotusUser;
+      if (document.getElementById("user-potus-pass")) document.getElementById("user-potus-pass").value = finalPotusPass;
+
       const recUserEl = document.getElementById("user-potus-reconciliation-username");
-      if (recUserEl) recUserEl.value = potusUser;
-      
+      if (recUserEl) recUserEl.value = finalPotusUser;
+
       const recPassEl = document.getElementById("user-potus-reconciliation-password");
-      if (recPassEl) recPassEl.value = potusPass;
-      
-      const secondEnableEl = document.getElementById("user-potus-second-enable");
-      if (secondEnableEl) secondEnableEl.checked = false;
-      
-      const autoOpenEl = document.getElementById("user-potus-auto-open");
-      if (autoOpenEl) autoOpenEl.checked = true;
+      if (recPassEl) recPassEl.value = finalPotusPass;
     }
 
-    const existingSettings = await ipcRenderer.invoke("get-user-settings");
     const newSettings = {
       ...existingSettings,
-      nameSurname: name,
-      phone: phone,
-      mainAgency: agency,
-      adaPbsUsername: pbsUser || null,
-      adaPbsPassword: pbsPass || null,
+      nameSurname: name || existingSettings.nameSurname || "",
+      phone: phone || existingSettings.phone || "",
+      mainAgency: agency || existingSettings.mainAgency || "",
+      adaPbsUsername: finalPbsUser,
+      adaPbsPassword: finalPbsPass,
+      winGroupUsername: finalWinGroupUser,
+      winGroupPassword: finalWinGroupPass,
+      winGroupSecretKey: finalWinGroupSecret,
       autoCaptureRuhsat: wizAuto,
       processAlreadyExistingRuhsat: wizExisting,
-      captureSavePath: wizPath,
+      captureSavePath: wizPath || existingSettings.captureSavePath || "",
       // Quick App settings
-      doganiumPath: doganiumPath || "C:\\Program Files (x86)\\Doğanium Hızlı Teklif\\Doganium.FormUI.exe",
-      doganiumUser: doganiumUser,
-      doganiumPass: doganiumPass,
-      doganiumSecret: doganiumSecret,
-      potusPath: potusPath || "C:\\Program Files (x86)\\Tamirrane\\Potus\\PotusDesktop.exe",
-      potusUser: potusUser,
-      potusPass: potusPass,
-      potusReconciliationUsername: potusUser,
-      potusReconciliationPassword: potusPass,
-      potusAutoOpen: true,
-      potusSecondEnable: false
+      doganiumPath: finalDoganiumPath,
+      doganiumUser: finalDoganiumUser,
+      doganiumPass: finalDoganiumPass,
+      doganiumSecret: finalDoganiumSecret,
+      potusPath: finalPotusPath,
+      potusUser: finalPotusUser,
+      potusPass: finalPotusPass,
+      potusReconciliationUsername: finalPotusUser,
+      potusReconciliationPassword: finalPotusPass
     };
 
     const resUser = await ipcRenderer.invoke("save-user-settings", newSettings);
@@ -7514,18 +8030,25 @@ function startQuickAppStatusCheck() {
       const showBoth = !!(sas && sas.showAllAgencies);
 
       const status = await ipcRenderer.invoke("check-quick-app-status");
-      
+
       const isShop = settings && settings.mainAgency && settings.mainAgency.includes("Sigorta Shop");
-      
+
       const wrapperPotus = document.getElementById("quick-app-status-wrapper-potus");
       if (wrapperPotus) {
         wrapperPotus.style.display = showBoth ? "inline-block" : "none";
       }
 
-      // App 1 (Doğanium when showBoth is true, otherwise active selected app)
-      const app1Name = showBoth ? "Doğanium" : (isShop ? "Potus" : "Doğanium");
-      const app1Running = showBoth ? status.dgnRunning : status.isRunning;
-      
+      const wrapperDgn2 = document.getElementById("quick-app-status-wrapper-dgn2");
+      const isDual = !isShop && status.isDual === true;
+
+      if (wrapperDgn2) {
+        wrapperDgn2.style.display = isDual ? "inline-block" : "none";
+      }
+
+      // App 1 (Doğanium 1 / Main)
+      const app1Name = showBoth ? "Doğanium" : (isShop ? "Potus" : (isDual ? "Doğanium 1" : "Doğanium"));
+      const app1Running = isDual ? status.dgn1Running : (showBoth ? status.dgnRunning : status.isRunning);
+
       const dotEl = document.getElementById("quick-app-status-dot");
       const textEl = document.getElementById("quick-app-status-text");
       const menuEl = document.getElementById("quick-app-status-menu");
@@ -7540,29 +8063,66 @@ function startQuickAppStatusCheck() {
       if (menuEl) {
         menuEl.innerHTML = "";
         const actionText = app1Running ? "Yeniden Aç" : "Aç";
-        
-        // Is App 1 Shop or Doganium?
         const app1IsShop = showBoth ? false : isShop;
         const hasSecondAccount = app1IsShop ? settings.potusSecondEnable : settings.doganiumSecondEnable;
-        
-        // We need to pass the app choice to launchQuickApp
         const forceApp1 = app1IsShop ? "Potus" : "Doganium";
 
-        if (hasSecondAccount) {
-          const user1 = (app1IsShop ? settings.potusUser : settings.doganiumUser) || '1. Hesap';
-          const user2 = (app1IsShop ? settings.potusUser2 : settings.doganiumUser2) || '2. Hesap';
+        const user1 = (app1IsShop ? settings.potusUser : settings.doganiumUser) || '1. Hesap';
+        const user2 = (app1IsShop ? settings.potusUser2 : settings.doganiumUser2) || '2. Hesap';
 
+        if (isDual) {
+          // Button 1 controls Copy 1 (Instance 1)
           const li1 = document.createElement("li");
-          li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, '${forceApp1}')"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText} - "${user1}"</a>`;
+          li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Doganium', 1)"><i class="fa-solid fa-play text-success me-2"></i>Doğanium 1 ${actionText} - "${user1}"</a>`;
+          menuEl.appendChild(li1);
+
+          if (hasSecondAccount) {
+            const li2 = document.createElement("li");
+            li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, 'Doganium', 1)"><i class="fa-solid fa-play text-success me-2"></i>Doğanium 1 ${actionText} (2. Hesap) - "${user2}"</a>`;
+            menuEl.appendChild(li2);
+          }
+        } else if (hasSecondAccount) {
+          const li1 = document.createElement("li");
+          li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, '${forceApp1}', 1)"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText} - "${user1}"</a>`;
           menuEl.appendChild(li1);
 
           const li2 = document.createElement("li");
-          li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, '${forceApp1}')"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText} - "${user2}"</a>`;
+          li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, '${forceApp1}', 1)"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText} - "${user2}"</a>`;
           menuEl.appendChild(li2);
         } else {
           const li = document.createElement("li");
-          li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, '${forceApp1}')"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText}</a>`;
+          li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, '${forceApp1}', 1)"><i class="fa-solid fa-play text-success me-2"></i>${app1Name} ${actionText}</a>`;
           menuEl.appendChild(li);
+        }
+      }
+
+      // App 2 (Doğanium 2 / Secondary Copy when Dual is active)
+      if (isDual) {
+        const app2Running = status.dgn2Running;
+        const dotElDgn2 = document.getElementById("quick-app-status-dot-dgn2");
+        const textElDgn2 = document.getElementById("quick-app-status-text-dgn2");
+        const menuElDgn2 = document.getElementById("quick-app-status-menu-dgn2");
+
+        if (dotElDgn2) {
+          dotElDgn2.className = "pulse-dot " + (app2Running ? "dot-pulse-green" : "dot-pulse-red");
+        }
+        if (textElDgn2) {
+          textElDgn2.textContent = `Doğanium 2 ` + (app2Running ? "Açık" : "Kapalı");
+        }
+
+        if (menuElDgn2) {
+          menuElDgn2.innerHTML = "";
+          const actionText2 = app2Running ? "Yeniden Aç" : "Aç";
+          const user1 = settings.doganiumUser || '1. Hesap';
+          const user2 = settings.doganiumUser2 || '2. Hesap';
+
+          const li1 = document.createElement("li");
+          li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, 'Doganium', 2)"><i class="fa-solid fa-play text-success me-2"></i>Doğanium 2 ${actionText2} - "${user2}"</a>`;
+          menuElDgn2.appendChild(li1);
+
+          const li2 = document.createElement("li");
+          li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Doganium', 2)"><i class="fa-solid fa-play text-success me-2"></i>Doğanium 2 ${actionText2} (1. Hesap) - "${user1}"</a>`;
+          menuElDgn2.appendChild(li2);
         }
       }
 
@@ -7570,7 +8130,7 @@ function startQuickAppStatusCheck() {
       if (showBoth) {
         const app2Name = "Potus";
         const app2Running = status.potusRunning;
-        
+
         const dotEl2 = document.getElementById("quick-app-status-dot-potus");
         const textEl2 = document.getElementById("quick-app-status-text-potus");
         const menuEl2 = document.getElementById("quick-app-status-menu-potus");
@@ -7586,21 +8146,21 @@ function startQuickAppStatusCheck() {
           menuEl2.innerHTML = "";
           const actionText2 = app2Running ? "Yeniden Aç" : "Aç";
           const hasSecondAccount2 = settings.potusSecondEnable;
-          
+
           if (hasSecondAccount2) {
             const user1 = settings.potusUser || '1. Hesap';
             const user2 = settings.potusUser2 || '2. Hesap';
 
             const li1 = document.createElement("li");
-            li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Potus')"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2} - "${user1}"</a>`;
+            li1.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Potus', 1)"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2} - "${user1}"</a>`;
             menuEl2.appendChild(li1);
 
             const li2 = document.createElement("li");
-            li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, 'Potus')"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2} - "${user2}"</a>`;
+            li2.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(1, event, 'Potus', 1)"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2} - "${user2}"</a>`;
             menuEl2.appendChild(li2);
           } else {
             const li = document.createElement("li");
-            li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Potus')"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2}</a>`;
+            li.innerHTML = `<a class="dropdown-item" href="#" onclick="launchQuickApp(0, event, 'Potus', 1)"><i class="fa-solid fa-play text-success me-2"></i>${app2Name} ${actionText2}</a>`;
             menuEl2.appendChild(li);
           }
         }
@@ -7660,26 +8220,28 @@ async function changeThemeColor(main, hover, event) {
 // Call on startup
 initThemeColorPicker();
 
-async function launchQuickApp(accountIndex, event, forceApp) {
+async function launchQuickApp(accountIndex, event, forceApp, instanceIndex = 1) {
   if (event) event.preventDefault();
 
   const agencyText = document.getElementById("mainAgencyText") ? document.getElementById("mainAgencyText").innerText : "";
   const isShop = forceApp ? (forceApp === "Potus") : agencyText.includes("Sigorta Shop");
-  const appName = isShop ? "Potus" : "Doğanium";
+  const appName = isShop ? "Potus" : (instanceIndex === 2 ? "Doğanium 2" : "Doğanium 1");
 
   showNotification(`${appName} başlatılıyor ve giriş yapılıyor. Lütfen bekleyin...`, "info");
   try {
-    const res = await ipcRenderer.invoke("launch-quick-app", { accountIndex, forceApp });
+    const res = await ipcRenderer.invoke("launch-quick-app", { accountIndex, forceApp, instanceIndex });
     if (res && res.success) {
       if (res.updaterRunning) {
-        showNotification(`✓ ${appName} güncelleme ekranı açıldı. Lütfen güncellemenin tamamlanmasını bekleyin.`, "warning");
+        showNotification(`⚠️ ${appName} güncellemesi gelmiş, güncellemenin bitmesi bekleniyor...`, "warning");
       } else {
         showNotification(`✓ ${appName} başarıyla başlatıldı ve giriş yapıldı.`, "success");
       }
     } else {
       const errDetail = res ? (res.error || res.details || "Bilinmeyen hata") : "Bilinmeyen hata";
       if (res && res.error === "FILE_NOT_FOUND") {
-        alert(`Uygulama belirtilen yolda bulunamadı: ${res.path}\nLütfen Ayarlar sayfasından yolu kontrol edin.`);
+        showNotification(`Uygulama belirtilen yolda bulunamadı: ${res.path}. Lütfen Ayarlar sayfasından yolu kontrol edin.`, "danger");
+      } else if (res && res.error === "INVALID_LOGIN_FIELD_DETECTED") {
+        showNotification(`⚠️ ${appName} giriş ekranı tam yüklenemedi ve yanlış sayfa alanı algılandı. Süreç güvenli şekilde durduruldu. Lütfen tekrar deneyin.`, "warning");
       } else {
         showNotification(`✗ ${appName} başlatılamadı: ${errDetail}`, "error");
       }
@@ -7692,6 +8254,14 @@ async function launchQuickApp(accountIndex, event, forceApp) {
 function toggleDoganiumSecondAccount(checked) {
   const fields = document.getElementById("doganiumSecondAccountFields");
   if (fields) fields.style.display = checked ? "block" : "none";
+
+  const dualWrapper = document.getElementById("doganiumDualAccountWrapper");
+  if (dualWrapper) dualWrapper.style.display = checked ? "block" : "none";
+
+  if (!checked) {
+    const dualSwitch = document.getElementById("user-doganium-dual-enable");
+    if (dualSwitch) dualSwitch.checked = false;
+  }
 }
 
 function togglePotusSecondAccount(checked) {
@@ -7796,7 +8366,8 @@ function showNotification(message, type = 'success') {
 
 ipcRenderer.on('quick-app-log', (event, data) => {
   if (data && data.message) {
-    showNotification(data.message, "info");
+    const isWarning = data.message.includes("güncelleme") || data.message.includes("bekleniyor");
+    showNotification(data.message, isWarning ? "warning" : "info");
   }
 });
 
@@ -7818,13 +8389,13 @@ async function exportSettingsToFile() {
   try {
     const result = await ipcRenderer.invoke('export-all-settings');
     if (result && result.success) {
-      alert("Ayarlarınız başarıyla ptmc dosyasına kaydedildi.");
+      showNotification("Ayarlarınız başarıyla ptmc dosyasına kaydedildi.", "success");
     } else if (result && result.error && result.error !== 'Dosya seçilmedi') {
-      alert("Ayarları kaydetme sırasında hata oluştu: " + result.error);
+      showNotification("Ayarları kaydetme sırasında hata oluştu: " + result.error, "error");
     }
   } catch (e) {
     console.error("exportSettingsToFile error:", e);
-    alert("Hata: " + e.message);
+    showNotification("Hata: " + e.message, "error");
   }
 }
 
@@ -7832,14 +8403,14 @@ async function importSettingsFromFile() {
   try {
     const result = await ipcRenderer.invoke('import-all-settings');
     if (result && result.success) {
-      alert("Ayarlarınız başarıyla yüklendi!");
+      showNotification("Ayarlarınız başarıyla yüklendi!", "success");
       await reloadAllSettingsUI();
     } else if (result && result.error && result.error !== 'Dosya seçilmedi') {
-      alert("Ayarları yükleme sırasında hata oluştu: " + result.error);
+      showNotification("Ayarları yükleme sırasında hata oluştu: " + result.error, "error");
     }
   } catch (e) {
     console.error("importSettingsFromFile error:", e);
-    alert("Hata: " + e.message);
+    showNotification("Hata: " + e.message, "error");
   }
 }
 
@@ -8149,52 +8720,52 @@ function sortTable(tableId, colIndex) {
   const tbody = table.querySelector("tbody");
   if (!tbody) return;
   const rows = Array.from(tbody.querySelectorAll("tr"));
-  
+
   const ths = table.querySelectorAll("thead th");
   const th = ths[colIndex];
   const isAsc = !th.classList.contains("sort-asc");
-  
+
   // Clear other headings sort indicators
   ths.forEach(h => {
     h.classList.remove("sort-asc", "sort-desc");
     const icon = h.querySelector("i");
     if (icon) icon.className = "fa-solid fa-sort small ms-1 text-muted";
   });
-  
+
   // Set current heading sort indicator
   th.classList.add(isAsc ? "sort-asc" : "sort-desc");
   const currentIcon = th.querySelector("i");
   if (currentIcon) {
     currentIcon.className = isAsc ? "fa-solid fa-sort-up small ms-1 text-primary" : "fa-solid fa-sort-down small ms-1 text-primary";
   }
-  
+
   rows.sort((rowA, rowB) => {
     const cellsA = rowA.querySelectorAll("td");
     const cellsB = rowB.querySelectorAll("td");
-    
+
     // Safely retrieve cells text content
     let cellA = cellsA[colIndex] ? cellsA[colIndex].textContent.trim() : "";
     let cellB = cellsB[colIndex] ? cellsB[colIndex].textContent.trim() : "";
-    
+
     // If it's the policy column (index 0) in Potus, strip the zeyl/yen info text
     if (colIndex === 0 && tableId === "potus-results-table") {
       cellA = cellA.replace(/\(Zeyl:.*?\)/g, "").trim();
       cellB = cellB.replace(/\(Zeyl:.*?\)/g, "").trim();
     }
-    
+
     // Check if cell is numeric (e.g. Komisyon or net/brüt)
     const rawValA = cellA.replace(/[^0-9,.-]/g, "").replace(",", ".");
     const rawValB = cellB.replace(/[^0-9,.-]/g, "").replace(",", ".");
     const numA = parseFloat(rawValA);
     const numB = parseFloat(rawValB);
-    
+
     if (!isNaN(numA) && !isNaN(numB)) {
       return isAsc ? numA - numB : numB - numA;
     }
-    
+
     return isAsc ? cellA.localeCompare(cellB, "tr") : cellB.localeCompare(cellA, "tr");
   });
-  
+
   // Re-append rows in sorted order
   rows.forEach(row => tbody.appendChild(row));
 }
@@ -8220,14 +8791,14 @@ async function handleToggleShowAllAgencies(checked) {
   try {
     const sas = await ipcRenderer.invoke("update-super-admin-settings", { showAllAgencies: checked });
     window.superAdminSettings = sas;
-    
+
     // Refresh local main window elements
     const agencyVal = document.getElementById("user-agency") ? document.getElementById("user-agency").value : "";
     checkAgencyForAdaPbs(agencyVal || "Acente Seçiniz");
-    
+
     // Refresh status check immediately
     startQuickAppStatusCheck();
-    
+
     if (checked) {
       showNotification("Super Admin ayarı güncellendi. Tüm acente ekranları aktif.", "success");
     } else {
@@ -8240,4 +8811,2547 @@ async function handleToggleShowAllAgencies(checked) {
 }
 
 window.handleToggleShowAllAgencies = handleToggleShowAllAgencies;
+
+
+/* ==========================================================================
+   WIN GRUP TALEP TAKİP (TTTM) MODULE IMPLEMENTATION
+   ========================================================================== */
+
+let winGroupTrackingInterval = null;
+let winGroupCountdownInterval = null;
+let winGroupRemainingSeconds = 300;
+let winGroupNextCheckTimestamp = null;
+let winGroupTrackedTicketsMap = {};
+let winGroupIsTrackingActive = false;
+let winGroupLastNavCheckTime = 0;
+
+function getWinGroupRefreshIntervalMinutes() {
+  const el = document.getElementById("user-wingroup-refresh-interval");
+  if (el && el.value) {
+    const val = Number(el.value);
+    if (!isNaN(val) && val >= 1) return Math.min(60, val);
+  }
+  if (window.currentUserSettings && window.currentUserSettings.winGroupRefreshInterval) {
+    const val = Number(window.currentUserSettings.winGroupRefreshInterval);
+    if (!isNaN(val) && val >= 1) return Math.min(60, val);
+  }
+  return 5;
+}
+
+function updateWinGroupRefreshInfoUI() {
+  const refreshMin = getWinGroupRefreshIntervalMinutes();
+  const infoEl = document.getElementById("wingroup-refresh-info-text");
+  const statusEl = document.getElementById("wingroup-tracking-status-text");
+  const nextBox = document.getElementById("wingroup-next-check-box");
+  const nextTimeEl = document.getElementById("wingroup-next-check-time");
+  const countdownBadge = document.getElementById("wingroup-countdown-badge");
+
+  if (infoEl) {
+    infoEl.innerHTML = `<i class="fa-solid fa-clock me-1 text-info"></i>Sıklık: <strong>${refreshMin} dk</strong>`;
+  }
+
+  if (!winGroupIsTrackingActive) {
+    if (statusEl) {
+      statusEl.innerText = "Takip Pasif";
+      statusEl.className = "fw-semibold text-secondary";
+    }
+    if (nextBox) {
+      nextBox.style.setProperty("display", "none", "important");
+    }
+  } else {
+    if (statusEl) {
+      statusEl.innerText = "Takip Aktif";
+      statusEl.className = "fw-bold text-success";
+    }
+    if (nextBox) {
+      nextBox.style.setProperty("display", "flex", "important");
+    }
+
+    if (winGroupNextCheckTimestamp && nextTimeEl) {
+      const d = new Date(winGroupNextCheckTimestamp);
+      const hours = String(d.getHours()).padStart(2, '0');
+      const mins = String(d.getMinutes()).padStart(2, '0');
+      const secs = String(d.getSeconds()).padStart(2, '0');
+      nextTimeEl.innerText = `${hours}:${mins}:${secs}`;
+    }
+
+    if (countdownBadge) {
+      const remSec = Math.max(0, winGroupRemainingSeconds || 0);
+      const m = String(Math.floor(remSec / 60)).padStart(2, '0');
+      const s = String(remSec % 60).padStart(2, '0');
+      countdownBadge.innerText = `${m}:${s}`;
+    }
+  }
+}
+
+function onWinGroupRefreshIntervalChange() {
+  const newMin = getWinGroupRefreshIntervalMinutes();
+  if (winGroupIsTrackingActive) {
+    winGroupRemainingSeconds = newMin * 60;
+    winGroupNextCheckTimestamp = Date.now() + (winGroupRemainingSeconds * 1000);
+  }
+  updateWinGroupRefreshInfoUI();
+}
+window.onWinGroupRefreshIntervalChange = onWinGroupRefreshIntervalChange;
+
+function scrollWinGroupWebviewToBottom(wv) {
+  if (!wv) return;
+  const autoScrollScript = `
+    (function() {
+      try {
+        window.scrollTo({ top: document.body.scrollHeight || document.documentElement.scrollHeight, behavior: 'smooth' });
+        var containers = document.querySelectorAll('.card-body, .messages, .timeline, .comments, div[style*="overflow"]');
+        containers.forEach(function(c) {
+          c.scrollTop = c.scrollHeight;
+        });
+      } catch(e) {}
+    })()
+  `;
+  setTimeout(() => {
+    wv.executeJavaScript(autoScrollScript).catch(() => {});
+  }, 600);
+  setTimeout(() => {
+    wv.executeJavaScript(autoScrollScript).catch(() => {});
+  }, 1800);
+}
+
+function initWinGroupWebviewEvents() {
+  const wv = document.getElementById("win-group-webview");
+  if (!wv || wv._winGroupEventsBound) return;
+  wv._winGroupEventsBound = true;
+
+  wv.addEventListener("did-finish-load", () => {
+    const url = wv.getURL ? wv.getURL() : "";
+
+    // 1. Check single ticket detail page: e.g. /user/tickets/209352
+    const ticketIdMatch = url.match(/\/user\/tickets\/(\d+)/);
+    if (ticketIdMatch && ticketIdMatch[1]) {
+      const ticketId = ticketIdMatch[1];
+      checkSingleWinGroupTicketDetail(wv, ticketId);
+    }
+
+    // 2. Check ticket list page: /user/tickets
+    if (url.includes("/user/tickets") && !ticketIdMatch && winGroupIsTrackingActive) {
+      const now = Date.now();
+      if (now - winGroupLastNavCheckTime > 6000) {
+        winGroupLastNavCheckTime = now;
+        console.log("WinGrup webview loaded /user/tickets, auto-checking tickets...");
+        checkWinGroupTickets(false);
+      }
+    }
+  });
+}
+
+async function checkSingleWinGroupTicketDetail(wv, ticketId) {
+  try {
+    const detailScript = `
+      (function() {
+        try {
+          var result = { id: '${ticketId}' };
+          
+          var rows = document.querySelectorAll('.row.mb-3, .row');
+          rows.forEach(function(row) {
+            var labelCol = row.querySelector('.col-md-4.fw-bold, .col-md-4, .fw-bold, label');
+            var valCol = row.querySelector('.col-md-8, td');
+            if (labelCol && valCol) {
+              var labelText = labelCol.innerText.trim();
+              if (labelText.includes('Durum')) {
+                var span = valCol.querySelector('span') || valCol;
+                result.status = span ? span.innerText.trim() : valCol.innerText.trim();
+              } else if (labelText.includes('Açıklama')) {
+                result.description = valCol.innerText.trim();
+              } else if (labelText.includes('Konu')) {
+                result.subject = valCol.innerText.trim();
+              } else if (labelText.includes('Tür') || labelText.includes('Kategori')) {
+                result.type = valCol.innerText.trim();
+              }
+            }
+          });
+
+          if (!result.subject) {
+            var header = document.querySelector('h1, h2, h3, h4, .card-header, .card-title');
+            if (header) {
+              result.subject = header.innerText.trim();
+            }
+          }
+
+          return { success: true, data: result };
+        } catch(e) {
+          return { success: false, error: e.message };
+        }
+      })()
+    `;
+
+    const res = await wv.executeJavaScript(detailScript).catch(() => null);
+    if (!res || !res.success || !res.data) return;
+
+    const data = res.data;
+    const status = (data.status || "").trim();
+    const isCompleted = status.includes("Sonuçlandı") || status.includes("Kapandı") || status.includes("Kapatıldı");
+
+    // Durumu "Talep Sonuçlandı" ise takip etme (varsa kaldır)
+    if (isCompleted) {
+      if (winGroupTrackedTicketsMap[ticketId]) {
+        delete winGroupTrackedTicketsMap[ticketId];
+        saveWinGroupTrackedTickets();
+        renderWinGroupTrackedTicketsUI();
+        logWinGroupActivity(`<strong>#${ticketId}</strong> Detay sayfasında sonuçlandığı görüldü, takipten çıkarıldı.`);
+      }
+      return;
+    }
+
+    // Takip listesinde yoksa hemen ekle!
+    if (!winGroupTrackedTicketsMap[ticketId]) {
+      winGroupTrackedTicketsMap[ticketId] = {
+        id: ticketId,
+        type: data.type || 'Talep',
+        subject: data.subject || `Talep #${ticketId}`,
+        status: status || 'Aktif',
+        description: data.description || '',
+        creator: 'Acente',
+        lastChecked: new Date().toLocaleTimeString('tr-TR')
+      };
+      saveWinGroupTrackedTickets();
+      renderWinGroupTrackedTicketsUI();
+      logWinGroupActivity(`<strong>#${ticketId}</strong> Detay sayfasından takibe alındı (Durum: <span class="text-info">${status}</span>).`);
+      showNotification(`Yeni Talep #${ticketId} (${data.subject || ''}) takibe alındı.`, "success");
+
+      // Auto-start tracking if not active!
+      if (!winGroupIsTrackingActive) {
+        logWinGroupActivity(`Talep #${ticketId} takibe eklendiği için otomatik takip başlatılıyor...`);
+        startWinGroupTracking();
+      }
+    } else {
+      // Zaten takipteyse durum veya açıklamayı güncelle
+      const old = winGroupTrackedTicketsMap[ticketId];
+      let updated = false;
+
+      if (status && old.status !== status) {
+        triggerWinGroupStatusChangeNotification({ id: ticketId, subject: old.subject || data.subject || `Talep #${ticketId}`, status: status }, old.status);
+        old.status = status;
+        updated = true;
+      }
+      if (data.description && old.description !== data.description) {
+        old.description = data.description;
+        updated = true;
+      }
+      if (updated) {
+        old.lastChecked = new Date().toLocaleTimeString('tr-TR');
+        saveWinGroupTrackedTickets();
+        renderWinGroupTrackedTicketsUI();
+      }
+    }
+  } catch (err) {
+    console.error("checkSingleWinGroupTicketDetail error:", err);
+  }
+}
+
+function toggleWinGroupPasswordVisibility(btn) {
+  const input = document.getElementById("user-wingroup-password");
+  if (!input) return;
+  if (input.type === "password") {
+    input.type = "text";
+    btn.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
+  } else {
+    input.type = "password";
+    btn.innerHTML = '<i class="fa-solid fa-eye"></i>';
+  }
+}
+
+function winGroupBack() {
+  const wv = document.getElementById("win-group-webview");
+  if (wv && wv.canGoBack()) wv.goBack();
+}
+
+function winGroupForward() {
+  const wv = document.getElementById("win-group-webview");
+  if (wv && wv.canGoForward()) wv.goForward();
+}
+
+function winGroupReload() {
+  const wv = document.getElementById("win-group-webview");
+  if (wv) wv.reload();
+}
+
+function winGroupGoTickets() {
+  const wv = document.getElementById("win-group-webview");
+  if (wv) wv.loadURL("https://talep.timurlarsigorta.com/user/tickets");
+}
+
+function toggleWinGroupPanel() {
+  const panel = document.getElementById("win-group-panel-pane");
+  const splitter = document.getElementById("win-group-splitter");
+  if (!panel) return;
+  if (panel.style.display === "none") {
+    panel.style.display = "flex";
+    if (splitter) splitter.style.display = "block";
+  } else {
+    panel.style.display = "none";
+    if (splitter) splitter.style.display = "none";
+  }
+}
+
+function initWinGroupSplitter() {
+  const container = document.getElementById("win-group-split-container");
+  const splitter = document.getElementById("win-group-splitter");
+  const leftPane = document.getElementById("win-group-webview-pane");
+  const rightPane = document.getElementById("win-group-panel-pane");
+
+  if (!container || !splitter || !leftPane || !rightPane) return;
+  if (splitter.getAttribute("data-initialized") === "true") return;
+  splitter.setAttribute("data-initialized", "true");
+
+  let isDragging = false;
+
+  splitter.addEventListener("mousedown", (e) => {
+    isDragging = true;
+    splitter.classList.add("dragging");
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  });
+
+  document.addEventListener("mousemove", (e) => {
+    if (!isDragging) return;
+    const containerRect = container.getBoundingClientRect();
+    const offsetX = e.clientX - containerRect.left;
+    const totalWidth = containerRect.width;
+
+    const minLeft = 300;
+    const minRight = 280;
+
+    if (offsetX >= minLeft && totalWidth - offsetX >= minRight) {
+      const leftPercent = (offsetX / totalWidth) * 100;
+      leftPane.style.flex = `0 0 ${leftPercent}%`;
+      rightPane.style.flex = `0 0 ${100 - leftPercent}%`;
+    }
+  });
+
+  document.addEventListener("mouseup", () => {
+    if (isDragging) {
+      isDragging = false;
+      splitter.classList.remove("dragging");
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+  });
+}
+
+async function playWinGroupAlertSound(soundName) {
+  // Always trigger native desktop system beep sound immediately
+  try {
+    if (typeof ipcRenderer !== "undefined") {
+      ipcRenderer.invoke("play-alert-beep").catch(() => {});
+    }
+  } catch (e) {}
+
+  try {
+    let sound = soundName;
+    if (!sound) {
+      const soundEl = document.getElementById("user-wingroup-sound");
+      if (soundEl && soundEl.value) {
+        sound = soundEl.value;
+      } else if (typeof ipcRenderer !== "undefined") {
+        try {
+          const userSettings = await ipcRenderer.invoke("get-user-settings");
+          if (userSettings && userSettings.winGroupSound) {
+            sound = userSettings.winGroupSound;
+          }
+        } catch (e) {}
+      }
+    }
+    sound = sound || "chime";
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    // Prevent audio overlap: close any active AudioContext
+    if (window.winGroupAudioContext) {
+      try {
+        if (window.winGroupAudioContext.state !== "closed") {
+          window.winGroupAudioContext.close();
+        }
+      } catch (e) {}
+    }
+
+    const ctx = new AudioCtx();
+    window.winGroupAudioContext = ctx;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime;
+    let totalDuration = 0.8;
+
+    if (sound === "chime") {
+      totalDuration = 0.85;
+      const osc1 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      osc1.type = "sine";
+      osc1.frequency.setValueAtTime(659.25, now);
+      gain1.gain.setValueAtTime(0.3, now);
+      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+      gain1.gain.setValueAtTime(0, now + 0.51);
+      osc1.connect(gain1);
+      gain1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.51);
+
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(783.99, now + 0.15);
+      gain2.gain.setValueAtTime(0.4, now + 0.15);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+      gain2.gain.setValueAtTime(0, now + 0.71);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now + 0.15);
+      osc2.stop(now + 0.71);
+    } else if (sound === "bell") {
+      totalDuration = 0.9;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.5, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+      gain.gain.setValueAtTime(0, now + 0.81);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.81);
+    } else if (sound === "alert") {
+      totalDuration = 0.4;
+      [0, 0.15].forEach((offset, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(idx === 0 ? 800 : 1000, now + offset);
+        gain.gain.setValueAtTime(0.3, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+        gain.gain.setValueAtTime(0, now + offset + 0.13);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.13);
+      });
+    } else if (sound === "radar") {
+      totalDuration = 0.4;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1200, now);
+      osc.frequency.exponentialRampToValueAtTime(400, now + 0.3);
+      gain.gain.setValueAtTime(0.25, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      gain.gain.setValueAtTime(0, now + 0.31);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    } else if (sound === "melody") {
+      totalDuration = 2.4;
+      const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        const startTime = now + idx * 0.22;
+        const duration = idx === notes.length - 1 ? 1.2 : 0.4;
+        osc.frequency.setValueAtTime(freq, startTime);
+        gain.gain.setValueAtTime(0.35, startTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+        gain.gain.setValueAtTime(0, startTime + duration + 0.01);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.01);
+      });
+    } else if (sound === "siren") {
+      totalDuration = 2.2;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(600, now);
+      osc.frequency.linearRampToValueAtTime(1200, now + 0.5);
+      osc.frequency.linearRampToValueAtTime(600, now + 1.0);
+      osc.frequency.linearRampToValueAtTime(1200, now + 1.5);
+      osc.frequency.linearRampToValueAtTime(600, now + 2.0);
+
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.setValueAtTime(0.15, now + 1.8);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.0);
+      gain.gain.setValueAtTime(0, now + 2.01);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 2.01);
+    } else if (sound === "gong") {
+      totalDuration = 2.7;
+      const frequencies = [130.81, 196.00, 261.63, 329.63, 392.00];
+      frequencies.forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+        gain.gain.setValueAtTime(0, now + 2.51);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 2.51);
+      });
+    } else if (sound === "nuclear") {
+      totalDuration = 2.0;
+      [0, 0.5, 1.0].forEach((startTimeOffset) => {
+        [0, 0.1].forEach((noteOffset, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "square";
+          const start = now + startTimeOffset + noteOffset;
+          osc.frequency.setValueAtTime(idx === 0 ? 1500 : 2000, start);
+          gain.gain.setValueAtTime(0.08, start);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+          gain.gain.setValueAtTime(0, start + 0.13);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.13);
+        });
+      });
+    } else if (sound === "echo_nuclear") {
+      totalDuration = 2.5;
+      [0, 0.07].forEach((trackDelay, trackIdx) => {
+        [0, 0.45, 0.90, 1.35].forEach((startTimeOffset) => {
+          [0, 0.09].forEach((noteOffset, noteIdx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "square";
+            const start = now + trackDelay + startTimeOffset + noteOffset;
+            const baseFreq = noteIdx === 0 ? 1500 : 2000;
+            const freq = trackIdx === 0 ? baseFreq : baseFreq * 1.12;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(trackIdx === 0 ? 0.07 : 0.05, start);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.11);
+            gain.gain.setValueAtTime(0, start + 0.12);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.12);
+          });
+        });
+      });
+    }
+
+    // Auto-close AudioContext after totalDuration + 200ms safety margin!
+    setTimeout(() => {
+      try {
+        if (ctx && ctx.state !== "closed") {
+          ctx.close();
+        }
+      } catch (e) {}
+    }, (totalDuration * 1000) + 200);
+
+  } catch (err) {
+    console.error("playWinGroupAlertSound error:", err);
+  }
+
+  try {
+    if (typeof ipcRenderer !== "undefined") {
+      ipcRenderer.invoke("play-alert-beep").catch(() => {});
+    }
+  } catch (e) {}
+}
+
+async function runWinGroupLogin(silent = false) {
+  const settings = await ipcRenderer.invoke("get-user-settings");
+  if (!settings.winGroupUsername || !settings.winGroupPassword) {
+    showNotification("Win Grup (TTTM) kullanıcı adı ve şifresi girilmediği için otomatik giriş yapılamadı.", "warning");
+    return;
+  }
+
+  const wv = document.getElementById("win-group-webview");
+  if (!wv) return;
+
+  await ensureWebviewReady(wv);
+
+  let currentUrl = wv.getURL ? wv.getURL() : "";
+
+  if (!currentUrl || currentUrl === "about:blank" || (!currentUrl.includes("talep.timurlarsigorta.com"))) {
+    if (!silent) showNotification("Win Grup Giriş sayfasına yönlendiriliyor...", "info");
+    try {
+      await wv.loadURL("https://talep.timurlarsigorta.com/user/dashboard");
+      await new Promise(r => setTimeout(r, 2000));
+      currentUrl = wv.getURL ? wv.getURL() : "";
+    } catch (err) {
+      if (!silent) showNotification("Yönlendirme hatası: " + err.message, "danger");
+      return;
+    }
+  }
+
+  // Check Login Page
+  const isLoginPage = currentUrl.includes("/login") || await wv.executeJavaScript(`!!document.getElementById("user_name")`).catch(() => false);
+  
+  if (isLoginPage) {
+    // Check for login error alert in page
+    const hasLoginError = await wv.executeJavaScript(`
+      (function() {
+        var alertEl = document.querySelector('.alert.alert-danger');
+        if (alertEl && alertEl.innerText.includes('Verilen bilgiler kayıtlarımızla eşleşmiyor')) {
+          return alertEl.innerText.trim();
+        }
+        return false;
+      })()
+    `).catch(() => false);
+
+    if (hasLoginError) {
+      showNotification("Win Grup Giriş Hatası: " + hasLoginError, "danger");
+      logWinGroupActivity("Giriş Başarısız: " + hasLoginError);
+      return; // STOP EXECUTION!
+    }
+
+    if (!silent) showNotification("Win Grup Kullanıcı Bilgileri Dolduruluyor...", "info");
+
+    const username = settings.winGroupUsername;
+    const password = settings.winGroupPassword;
+
+    const fillScript = `
+      (function() {
+        try {
+          var userEl = document.getElementById("user_name");
+          if (userEl) {
+            userEl.value = '${username}';
+            userEl.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          var passEl = document.getElementById("password");
+          if (passEl) {
+            passEl.value = '${password}';
+            passEl.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          return true;
+        } catch(e) { return false; }
+      })()
+    `;
+
+    await wv.executeJavaScript(fillScript);
+    await new Promise(r => setTimeout(r, 800));
+
+    const clickScript = `
+      (function() {
+        try {
+          var submitBtn = document.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.click();
+            return true;
+          }
+          return false;
+        } catch(e) { return false; }
+      })()
+    `;
+
+    await wv.executeJavaScript(clickScript);
+    await new Promise(r => setTimeout(r, 2500));
+    currentUrl = wv.getURL ? wv.getURL() : "";
+  }
+
+  // Check 2FA Page
+  const is2faPage = currentUrl.includes("/2fa/verify") || await wv.executeJavaScript(`!!document.getElementById("code")`).catch(() => false);
+
+  if (is2faPage) {
+    if (!settings.winGroupSecretKey) {
+      showNotification("Win Grup 2FA Secret Key tanımlanmadığı için doğrulama yapılamadı!", "warning");
+      logWinGroupActivity("2FA Hata: Secret Key tanımlı değil.");
+      return;
+    }
+
+    if (!silent) showNotification("Win Grup 2FA Doğrulama Kodu Üretiliyor...", "info");
+
+    const totpCode = await ipcRenderer.invoke('generate-doganium-totp', settings.winGroupSecretKey).catch(() => "");
+    if (!totpCode) {
+      showNotification("2FA Kod üretimi başarısız oldu!", "danger");
+      return;
+    }
+
+    const fill2faScript = `
+      (function() {
+        try {
+          var codeEl = document.getElementById("code");
+          if (codeEl) {
+            codeEl.value = '${totpCode}';
+            codeEl.dispatchEvent(new Event('input', { bubbles: true }));
+            var form = codeEl.closest('form');
+            if (form) {
+              form.submit();
+            } else {
+              var btn = document.querySelector('button[type="submit"]');
+              if (btn) btn.click();
+            }
+            return true;
+          }
+          return false;
+        } catch(e) { return false; }
+      })()
+    `;
+
+    await wv.executeJavaScript(fill2faScript);
+    await new Promise(r => setTimeout(r, 3000));
+    currentUrl = wv.getURL ? wv.getURL() : "";
+  }
+
+  // Verify successful login
+  const isLoggedIn = currentUrl.includes("/user/dashboard") || currentUrl.includes("/user/tickets") || await wv.executeJavaScript(`!!document.querySelector('nav.navbar')`).catch(() => false);
+
+  if (isLoggedIn) {
+    showNotification("Win Grup (TTTM) Sistemine başarıyla giriş yapıldı.", "success");
+    logWinGroupActivity("Oturum açıldı ve doğrulandı.");
+
+    if (!currentUrl.includes("/user/tickets")) {
+      wv.loadURL("https://talep.timurlarsigorta.com/user/tickets");
+    }
+  }
+}
+
+function logWinGroupActivity(msg) {
+  const logContainer = document.getElementById("win-group-activity-log");
+  if (!logContainer) return;
+  const timeStr = new Date().toLocaleTimeString('tr-TR');
+  const line = document.createElement("div");
+  line.className = "mb-1";
+  line.innerHTML = `<span class="text-info">[${timeStr}]</span> ${msg}`;
+  logContainer.appendChild(line);
+  logContainer.scrollTop = logContainer.scrollHeight;
+}
+
+function clearWinGroupLogs() {
+  const logContainer = document.getElementById("win-group-activity-log");
+  if (logContainer) logContainer.innerHTML = '<div class="text-white-50 opacity-50">Loglar temizlendi.</div>';
+}
+
+function startWinGroupTracking() {
+  winGroupIsTrackingActive = true;
+  initWinGroupWebviewEvents();
+
+  const startBtn = document.getElementById("btn-wingroup-start-tracking");
+  const stopBtn = document.getElementById("btn-wingroup-stop-tracking");
+  if (startBtn) startBtn.style.display = "none";
+  if (stopBtn) stopBtn.style.display = "inline-block";
+
+  const refreshIntervalMin = getWinGroupRefreshIntervalMinutes();
+  winGroupRemainingSeconds = refreshIntervalMin * 60;
+  winGroupNextCheckTimestamp = Date.now() + (winGroupRemainingSeconds * 1000);
+
+  updateWinGroupRefreshInfoUI();
+  logWinGroupActivity(`Talep takibi başlatıldı. (Yenileme sıklığı: ${refreshIntervalMin} dk)`);
+  showNotification(`Win Grup Talep Takibi başlatıldı. Her ${refreshIntervalMin} dakikada bir otomatik kontrol edilecek.`, "info");
+
+  // Initial scan
+  checkWinGroupTickets(true);
+
+  // Set smooth 1-second live countdown interval
+  if (winGroupTrackingInterval) clearInterval(winGroupTrackingInterval);
+  if (winGroupCountdownInterval) clearInterval(winGroupCountdownInterval);
+
+  winGroupCountdownInterval = setInterval(() => {
+    if (!winGroupIsTrackingActive) return;
+
+    winGroupRemainingSeconds--;
+    if (winGroupRemainingSeconds <= 0) {
+      const currentIntervalMin = getWinGroupRefreshIntervalMinutes();
+      winGroupRemainingSeconds = currentIntervalMin * 60;
+      winGroupNextCheckTimestamp = Date.now() + (winGroupRemainingSeconds * 1000);
+      updateWinGroupRefreshInfoUI();
+      logWinGroupActivity("Otomatik süre doldu, talep listesi kontrol ediliyor...");
+      checkWinGroupTickets(false);
+    } else {
+      updateWinGroupRefreshInfoUI();
+    }
+  }, 1000);
+}
+
+function stopWinGroupTracking() {
+  winGroupIsTrackingActive = false;
+  if (winGroupTrackingInterval) {
+    clearInterval(winGroupTrackingInterval);
+    winGroupTrackingInterval = null;
+  }
+  if (winGroupCountdownInterval) {
+    clearInterval(winGroupCountdownInterval);
+    winGroupCountdownInterval = null;
+  }
+
+  const startBtn = document.getElementById("btn-wingroup-start-tracking");
+  const stopBtn = document.getElementById("btn-wingroup-stop-tracking");
+  if (startBtn) startBtn.style.display = "inline-block";
+  if (stopBtn) stopBtn.style.display = "none";
+
+  updateWinGroupRefreshInfoUI();
+
+  logWinGroupActivity("Talep takibi durduruldu.");
+  showNotification("Win Grup Talep Takibi durduruldu.", "warning");
+}
+
+function triggerWinGroupStatusChangeNotification(ticket, oldStatus) {
+  const isCompleted = ticket.status && (ticket.status.includes("Sonuçlandı") || ticket.status.includes("Kapandi") || ticket.status.includes("Kapandı") || ticket.status.includes("Kapatıldı"));
+  const headerTitle = isCompleted ? `WinGrup Talep Sonuçlandı! (#${ticket.id})` : `WinGrup Talep Durumu Değişti (#${ticket.id})`;
+  const msg = `${ticket.subject ? ticket.subject + ' - ' : ''}${oldStatus} ➔ ${ticket.status}`;
+
+  logWinGroupActivity(`<strong>#${ticket.id}</strong> ${isCompleted ? 'Sonuçlandı' : 'Durum Değişti'}: <span class="text-warning">${oldStatus}</span> ➔ <span class="text-success">${ticket.status}</span>`);
+  showNotification(`[#${ticket.id}] ${msg}`, isCompleted ? "success" : "info");
+
+  // 1. Play Web Audio API sound
+  playWinGroupAlertSound();
+
+  // 2. Invoke Main Process Native Windows Toast Notification & IPC Audio
+  if (typeof ipcRenderer !== "undefined") {
+    ipcRenderer.invoke("show-wingroup-notification", {
+      ticketId: ticket.id,
+      subject: ticket.subject || `Talep #${ticket.id}`,
+      oldStatus: oldStatus,
+      newStatus: ticket.status
+    }).catch(err => console.error("show-wingroup-notification IPC error:", err));
+  }
+}
+
+// Handle notification click flow: brings window to front, shows tickets main list for 2.5s, then opens detail page
+if (typeof ipcRenderer !== "undefined") {
+  ipcRenderer.on('open-wingroup-ticket-flow', (event, data) => {
+    try {
+      const ticketId = data ? data.ticketId : null;
+      switchView('win-group-request');
+      const wv = document.getElementById("win-group-webview");
+      if (wv) {
+        logWinGroupActivity(`Bildirim tıklandı: Önce Talepler Ana Sayfası gösteriliyor...`);
+        wv.loadURL("https://talep.timurlarsigorta.com/user/tickets");
+        showNotification(`Talepler ana sayfası gösteriliyor. 2.5 sn sonra Talep #${ticketId || ''} detayına geçilecek...`, "info");
+        if (ticketId) {
+          setTimeout(() => {
+            logWinGroupActivity(`Talep #${ticketId} detay sayfasına yönlendiriliyor...`);
+            wv.loadURL(`https://talep.timurlarsigorta.com/user/tickets/${ticketId}`);
+            scrollWinGroupWebviewToBottom(wv);
+          }, 2500);
+        }
+      }
+    } catch (err) {
+      console.error("open-wingroup-ticket-flow error:", err);
+    }
+  });
+}
+
+async function checkWinGroupTickets(isInitial = false) {
+  const wv = document.getElementById("win-group-webview");
+  if (!wv) return;
+
+  winGroupLastNavCheckTime = Date.now();
+  await ensureWebviewReady(wv);
+
+  let currentUrl = wv.getURL ? wv.getURL() : "";
+
+  // ALWAYS ensure webview is on the main ticket list page "https://talep.timurlarsigorta.com/user/tickets"
+  const isMainListPage = (currentUrl === "https://talep.timurlarsigorta.com/user/tickets" || currentUrl === "https://talep.timurlarsigorta.com/user/tickets/");
+
+  if (!isMainListPage) {
+    logWinGroupActivity("Talepler ana sayfasına yönlendiriliyor...");
+    try {
+      await wv.loadURL("https://talep.timurlarsigorta.com/user/tickets");
+      await new Promise(r => setTimeout(r, 2500));
+    } catch (e) {
+      logWinGroupActivity("Talepler sayfası yükleme hatası: " + e.message);
+      return;
+    }
+  } else if (!isInitial) {
+    logWinGroupActivity("Talepler ana listesi yenileniyor...");
+    try {
+      wv.reload();
+      await new Promise(resolve => {
+        let isDone = false;
+        const onFinish = () => {
+          if (!isDone) {
+            isDone = true;
+            wv.removeEventListener('did-finish-load', onFinish);
+            resolve();
+          }
+        };
+        wv.addEventListener('did-finish-load', onFinish);
+        setTimeout(() => {
+          if (!isDone) {
+            isDone = true;
+            wv.removeEventListener('did-finish-load', onFinish);
+            resolve();
+          }
+        }, 4500);
+      });
+      await new Promise(r => setTimeout(r, 1000));
+    } catch (e) {
+      console.error("Webview reload error:", e);
+    }
+  }
+
+  const parseScript = `
+    (function() {
+      try {
+        var table = document.querySelector('table');
+        if (!table) return { success: false, reason: 'Sayfada <table> bulunamadı' };
+        
+        var headers = Array.from(table.querySelectorAll('thead th')).map(function(th) { return th.innerText.trim(); });
+        var statusIdx = headers.findIndex(function(h) { return h.includes('Durum'); });
+        var idIdx = headers.findIndex(function(h) { return h.includes('ID'); });
+        var typeIdx = headers.findIndex(function(h) { return h.includes('Tür'); });
+        var subjectIdx = headers.findIndex(function(h) { return h.includes('Konu'); });
+        var descIdx = headers.findIndex(function(h) { return h.includes('Açıklama'); });
+        var creatorIdx = headers.findIndex(function(h) { return h.includes('Oluşturan'); });
+        var dateIdx = headers.findIndex(function(h) { return h.includes('Tarih'); });
+
+        if (statusIdx === -1) statusIdx = 3;
+        if (idIdx === -1) idIdx = 0;
+
+        var rows = Array.from(table.querySelectorAll('tbody tr'));
+        var tickets = [];
+
+        rows.forEach(function(row) {
+          var cells = Array.from(row.querySelectorAll('td'));
+          if (cells.length > statusIdx) {
+            var id = cells[idIdx] ? cells[idIdx].innerText.trim() : '';
+            var type = typeIdx !== -1 && cells[typeIdx] ? cells[typeIdx].innerText.trim() : '';
+            var subject = subjectIdx !== -1 && cells[subjectIdx] ? cells[subjectIdx].innerText.trim() : '';
+            var status = cells[statusIdx] ? cells[statusIdx].innerText.trim() : '';
+            var desc = descIdx !== -1 && cells[descIdx] ? cells[descIdx].innerText.trim() : '';
+            var creator = creatorIdx !== -1 && cells[creatorIdx] ? cells[creatorIdx].innerText.trim() : '';
+            var dateStr = dateIdx !== -1 && cells[dateIdx] ? cells[dateIdx].innerText.trim() : '';
+
+            if (id) {
+              tickets.push({
+                id: id,
+                type: type,
+                subject: subject,
+                status: status,
+                description: desc,
+                creator: creator,
+                date: dateStr
+              });
+            }
+          }
+        });
+        return { success: true, tickets: tickets };
+      } catch(e) {
+        return { success: false, error: e.message };
+      }
+    })()
+  `;
+
+  const parseResult = await wv.executeJavaScript(parseScript).catch((err) => ({ success: false, error: err.message }));
+
+  if (!parseResult || !parseResult.success || !Array.isArray(parseResult.tickets)) {
+    logWinGroupActivity("Talep listesi okunamadı: " + (parseResult ? parseResult.reason || parseResult.error : "Bilinmeyen hata"));
+    return;
+  }
+
+  const fetchedTickets = parseResult.tickets;
+  let statusChangedCount = 0;
+
+  fetchedTickets.forEach((ticket) => {
+    const isCompleted = ticket.status.includes("Sonuçlandı") || 
+                        ticket.status.includes("Kapandı") || 
+                        ticket.status.includes("Kapatıldı");
+
+    // Durumu "Talep Sonuçlandı" veya kapalı olanları takibe alma!
+    if (isCompleted) {
+      if (winGroupTrackedTicketsMap[ticket.id]) {
+        const oldStatus = winGroupTrackedTicketsMap[ticket.id].status;
+        if (oldStatus !== ticket.status) {
+          statusChangedCount++;
+          triggerWinGroupStatusChangeNotification(ticket, oldStatus);
+        }
+        delete winGroupTrackedTicketsMap[ticket.id];
+      }
+      return;
+    }
+
+    if (isInitial || !winGroupTrackedTicketsMap[ticket.id]) {
+      winGroupTrackedTicketsMap[ticket.id] = {
+        ...ticket,
+        lastChecked: new Date().toLocaleTimeString('tr-TR')
+      };
+    } else {
+      const oldStatus = winGroupTrackedTicketsMap[ticket.id].status;
+      if (oldStatus !== ticket.status) {
+        statusChangedCount++;
+        triggerWinGroupStatusChangeNotification(ticket, oldStatus);
+
+        winGroupTrackedTicketsMap[ticket.id].status = ticket.status;
+        winGroupTrackedTicketsMap[ticket.id].lastChecked = new Date().toLocaleTimeString('tr-TR');
+      }
+    }
+  });
+
+  const activeCount = Object.keys(winGroupTrackedTicketsMap).length;
+  if (isInitial) {
+    logWinGroupActivity(`İlk tarama tamamlandı: ${activeCount} aktif talep takibe alındı.`);
+  } else if (statusChangedCount > 0) {
+    logWinGroupActivity(`Kontrol tamamlandı: ${statusChangedCount} talepte durum değişikliği tespit edildi!`);
+  } else {
+    logWinGroupActivity(`Kontrol tamamlandı. Değişiklik yok (${activeCount} talep takipte).`);
+  }
+
+  if (activeCount === 0 && winGroupIsTrackingActive) {
+    logWinGroupActivity("Takip edilen aktif talep kalmadığı için (0 talep) takip otomatik durduruldu.");
+    showNotification("Takip edilecek aktif talep kalmadığı için takip durduruldu.", "warning");
+    stopWinGroupTracking();
+  }
+
+  saveWinGroupTrackedTickets();
+  renderWinGroupTrackedTicketsUI();
+}
+
+async function loadWinGroupTrackedTickets() {
+  try {
+    const saved = await ipcRenderer.invoke("get-wingroup-tracked-tickets");
+    if (saved && typeof saved === "object" && Object.keys(saved).length > 0) {
+      const activeTickets = {};
+      Object.keys(saved).forEach((id) => {
+        const t = saved[id];
+        if (t && t.status && !t.status.includes("Sonuçlandı") && !t.status.includes("Kapandı") && !t.status.includes("Kapatıldı")) {
+          activeTickets[id] = t;
+        }
+      });
+      winGroupTrackedTicketsMap = activeTickets;
+      renderWinGroupTrackedTicketsUI();
+
+      const activeCount = Object.keys(winGroupTrackedTicketsMap).length;
+      if (activeCount > 0 && !winGroupIsTrackingActive) {
+        logWinGroupActivity(`Takip listesinde ${activeCount} adet aktif talep tespit edildi. Takip otomatik başlatılıyor...`);
+        startWinGroupTracking();
+      }
+    }
+  } catch (err) {
+    console.error("loadWinGroupTrackedTickets error:", err);
+  }
+}
+
+async function saveWinGroupTrackedTickets() {
+  try {
+    await ipcRenderer.invoke("save-wingroup-tracked-tickets", winGroupTrackedTicketsMap);
+  } catch (err) {
+    console.error("saveWinGroupTrackedTickets error:", err);
+  }
+}
+
+async function clearWinGroupTrackedTickets() {
+  winGroupTrackedTicketsMap = {};
+  await saveWinGroupTrackedTickets();
+  renderWinGroupTrackedTicketsUI();
+  logWinGroupActivity("Takip edilen talep listesi temizlendi.");
+  showNotification("Takip edilen talep listesi temizlendi.", "info");
+}
+
+function renderWinGroupTrackedTicketsUI() {
+  const container = document.getElementById("win-group-tickets-list");
+  const noMsg = document.getElementById("win-group-no-tickets-msg");
+  const badge = document.getElementById("wingroup-tracked-count-badge");
+
+  if (!container || !badge) return;
+
+  const tickets = Object.values(winGroupTrackedTicketsMap);
+  badge.innerText = `${tickets.length} Takip`;
+
+  if (tickets.length === 0) {
+    container.innerHTML = "";
+    if (noMsg) noMsg.style.display = "block";
+    return;
+  }
+
+  if (noMsg) noMsg.style.display = "none";
+
+  let html = "";
+  tickets.forEach((t) => {
+    let statusClass = "bg-warning text-dark";
+    if (t.status.includes("Bekliyor")) statusClass = "bg-warning text-dark";
+    else if (t.status.includes("Yanıtlandı") || t.status.includes("Cevaplandı")) statusClass = "bg-success text-white";
+    else if (t.status.includes("İşlem")) statusClass = "bg-info text-dark";
+
+    html += `
+      <div class="card shadow-sm border border-secondary-subtle">
+        <div class="card-body p-2">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <span class="fw-bold text-primary small">#${t.id} ${t.type ? `(${t.type})` : ''}</span>
+            <span class="badge ${statusClass} py-1 px-2" style="font-size:0.75rem;">${t.status}</span>
+          </div>
+          <div class="fw-semibold text-truncate small mb-1" title="${t.subject}">${t.subject}</div>
+          ${t.description ? `<div class="text-muted text-truncate small mb-1" style="font-size:0.75rem;" title="${t.description}">${t.description}</div>` : ''}
+          <div class="d-flex justify-content-between align-items-center text-muted" style="font-size:0.7rem;">
+            <span><i class="fa-solid fa-user me-1"></i>${t.creator || 'Acente'}</span>
+            <span><i class="fa-solid fa-clock me-1"></i>${t.lastChecked || ''}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+// Bind to window context
+window.initWinGroupWebviewEvents = initWinGroupWebviewEvents;
+window.toggleWinGroupPasswordVisibility = toggleWinGroupPasswordVisibility;
+window.winGroupBack = winGroupBack;
+window.winGroupForward = winGroupForward;
+window.winGroupReload = winGroupReload;
+window.winGroupGoTickets = winGroupGoTickets;
+window.toggleWinGroupPanel = toggleWinGroupPanel;
+window.initWinGroupSplitter = initWinGroupSplitter;
+window.playWinGroupAlertSound = playWinGroupAlertSound;
+window.runWinGroupLogin = runWinGroupLogin;
+window.logWinGroupActivity = logWinGroupActivity;
+window.clearWinGroupLogs = clearWinGroupLogs;
+window.startWinGroupTracking = startWinGroupTracking;
+window.stopWinGroupTracking = stopWinGroupTracking;
+window.checkWinGroupTickets = checkWinGroupTickets;
+window.loadWinGroupTrackedTickets = loadWinGroupTrackedTickets;
+window.saveWinGroupTrackedTickets = saveWinGroupTrackedTickets;
+window.clearWinGroupTrackedTickets = clearWinGroupTrackedTickets;
+window.checkSingleWinGroupTicketDetail = checkSingleWinGroupTicketDetail;
+
+
+/* ==========================================================================
+   MENU BADGES FOR NEW / INCOMPLETE SETTINGS
+   ========================================================================== */
+
+async function updateMenuBadgesUI() {
+  try {
+    const settings = (await ipcRenderer.invoke("get-user-settings")) || {};
+    const tramerSettings = (await ipcRenderer.invoke("get-tramer-settings").catch(() => ({}))) || {};
+    const agency = settings.mainAgency || "";
+    const isTimurlar = agency.includes("Timurlar Sigorta") || (window.superAdminSettings && window.superAdminSettings.showAllAgencies);
+    const isShop = agency.includes("Sigorta Shop") || (window.superAdminSettings && window.superAdminSettings.showAllAgencies);
+
+    function setMenuBadge(menuId, isMissing, badgeText = "Yeni") {
+      const menuLi = document.getElementById(menuId);
+      if (!menuLi) return;
+      const link = menuLi.querySelector("a");
+      if (!link) return;
+
+      let badge = link.querySelector(".nav-new-badge");
+      if (isMissing) {
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "badge bg-warning text-dark ms-auto me-2 nav-new-badge animate-pulse";
+          badge.style.fontSize = "0.65rem";
+          badge.style.padding = "2px 6px";
+          badge.style.borderRadius = "10px";
+          badge.innerText = badgeText;
+          link.appendChild(badge);
+        } else {
+          badge.innerText = badgeText;
+        }
+      } else {
+        if (badge) badge.remove();
+      }
+    }
+
+    // 1. Win Grup Talep Takip Modülü
+    const winGroupMissing = isTimurlar && (!settings.winGroupUsername || !settings.winGroupPassword);
+    setMenuBadge("menu-win-group-request", winGroupMissing, "Yeni");
+
+    // 2. Doğanium Ayarları
+    const doganiumMissing = isTimurlar && (!settings.doganiumUser || !settings.doganiumPass);
+    setMenuBadge("menu-doganium-settings", doganiumMissing, "Eksik");
+
+
+
+    // 4. Kullanıcı Ayarları (Win Grup veya ADA PBS eksikse)
+    const adaPbsMissing = isTimurlar && (!settings.adaPbsUsername || !settings.adaPbsPassword);
+    const userSettingsMissing = winGroupMissing || adaPbsMissing;
+    setMenuBadge("menu-user-settings", userSettingsMissing, winGroupMissing ? "Yeni" : "Eksik");
+
+    // 5. Tramer Ayarları
+    const tramerMissing = !tramerSettings.username || !tramerSettings.password;
+    setMenuBadge("menu-tramer-settings", tramerMissing, "Eksik");
+
+    // 6. Ana Ayarlar Menüsü Header Badge
+    const parentSettingsMissing = winGroupMissing || doganiumMissing || userSettingsMissing || tramerMissing;
+    setMenuBadge("menu-settings-parent", parentSettingsMissing, winGroupMissing ? "Yeni" : "Eksik");
+
+  } catch (err) {
+    console.error("updateMenuBadgesUI error:", err);
+  }
+}
+
+window.updateMenuBadgesUI = updateMenuBadgesUI;
+
+/* ==========================================================================
+   ARAÇ GEÇMİŞİ VE SİGORTA SAHİPLİK ANALİZ RAPORU MODÜLÜ
+   ========================================================================== */
+
+function getActiveTramerWebview() {
+  if (typeof activeTramerTabId !== 'undefined' && activeTramerTabId && typeof tramerTabs !== 'undefined') {
+    const tab = tramerTabs.find(t => t.id === activeTramerTabId);
+    if (tab && tab.webviewId) {
+      const wv = document.getElementById(tab.webviewId);
+      if (wv) return wv;
+    }
+  }
+  const activeWv = document.querySelector('#tramer-view webview.active, #tramer-webviews-container webview.active');
+  if (activeWv) return activeWv;
+
+  const tramerPartitionWv = document.querySelector('webview[partition="persist:tramer"]:not([style*="display: none"])');
+  if (tramerPartitionWv) return tramerPartitionWv;
+
+  return document.querySelector('#tramer-view webview');
+}
+
+function updateAracAnalizButtonState() {
+  const btn = document.getElementById("btn-tramer-arac-analiz");
+  if (!btn) return;
+
+  const wv = getActiveTramerWebview();
+  if (!wv) {
+    btn.disabled = true;
+    btn.style.opacity = "0.4";
+    btn.style.cursor = "not-allowed";
+    return;
+  }
+
+  const checkScript = `
+    (function() {
+      try {
+        var href = (window.location && window.location.href) ? window.location.href : '';
+        var isListSbm = href.includes('/ovm-police/police/list.sbm');
+        
+        var table = document.querySelector('.ajaxTable table, #command table, table');
+        var hasRows = false;
+        if (table) {
+          var trs = table.querySelectorAll('tbody tr');
+          hasRows = trs && trs.length > 0;
+        }
+
+        var isResultPage = isListSbm || hasRows;
+        
+        var queryText = (sessionStorage.getItem('__ACENTE_LAST_QUERY_TEXT') || '').toUpperCase();
+        var pageText = (document.body ? document.body.innerText : '').toUpperCase();
+        
+        var hasSasi = queryText.includes('ŞASI') || queryText.includes('ŞASİ') || queryText.includes('SASI') || pageText.includes('ŞASI NO') || pageText.includes('ŞASİ NO');
+        var hasMotor = queryText.includes('MOTOR') || pageText.includes('MOTOR NO');
+        
+        var hasSasiOrMotor = hasSasi || hasMotor;
+
+        return {
+          isResultPage: isResultPage,
+          hasSasiOrMotor: hasSasiOrMotor,
+          hasRows: hasRows,
+          queryText: queryText
+        };
+      } catch(e) {
+        return { isResultPage: false, hasSasiOrMotor: false, hasRows: false, queryText: '' };
+      }
+    })()
+  `;
+
+  wv.executeJavaScript(checkScript).then((res) => {
+    if (res && res.isResultPage && res.hasRows && res.hasSasiOrMotor) {
+      btn.disabled = false;
+      btn.style.opacity = "1";
+      btn.style.cursor = "pointer";
+      btn.title = `Araç Geçmişi ve Sigorta Sahiplik Analiz Raporunu Çalıştır`;
+    } else {
+      btn.disabled = true;
+      btn.style.opacity = "0.4";
+      btn.style.cursor = "not-allowed";
+      btn.title = "Araç Geçmişi Analizi Sadece Şasi veya Motor No İle Yapılan Başarılı Sorgulardan Sonra Aktifleşir";
+    }
+  }).catch(() => {
+    btn.disabled = true;
+    btn.style.opacity = "0.4";
+    btn.style.cursor = "not-allowed";
+  });
+}
+
+setInterval(updateAracAnalizButtonState, 1000);
+
+function parseTurkishDate(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return null;
+  const parts = dateStr.trim().split(/[.\/]/);
+  if (parts.length === 3) {
+    const day = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const year = parseInt(parts[2], 10);
+    if (!isNaN(day) && !isNaN(month) && !isNaN(year)) {
+      return new Date(year, month, day);
+    }
+  }
+  return null;
+}
+
+function formatDaysToDuration(days) {
+  if (days <= 0) return '0 Gün';
+  const years = Math.floor(days / 365);
+  const remDaysAfterYears = days % 365;
+  const months = Math.floor(remDaysAfterYears / 30);
+  const remainingDays = remDaysAfterYears % 30;
+
+  const parts = [];
+  if (years > 0) parts.push(`${years} Yıl`);
+  if (months > 0) parts.push(`${months} Ay`);
+  if (remainingDays > 0 || parts.length === 0) parts.push(`${remainingDays} Gün`);
+  return parts.join(' ');
+}
+
+function formatDateTurkish(dateObj) {
+  if (!dateObj || isNaN(dateObj.getTime())) return '-';
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const y = dateObj.getFullYear();
+  return `${d}.${m}.${y}`;
+}
+
+/**
+ * Türkçe karakter duyarlı güvenli metin normalleştirme helper'ı.
+ * JS'deki 'İ'.toLowerCase() -> 'i\u0307' (combining dot) hatasını engeller.
+ */
+function trNormalize(str) {
+  if (!str || typeof str !== 'string') return '';
+  return str
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'ı')
+    .replace(/ı/g, 'i')
+    .replace(/Ç/g, 'c')
+    .replace(/ç/g, 'c')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/Ö/g, 'o')
+    .replace(/ö/g, 'o')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Poliçe zeyil türünün Başlangıcından İptal / Mebdeinden İptal / Kökten İptal olup olmadığını denetler.
+ */
+function isCanceledFromInception(text) {
+  if (!text || typeof text !== 'string') return false;
+  const t = trNormalize(text);
+  const hasIptal = t.includes('iptal');
+  const hasInceptionKeyword = t.includes('baslangic') || t.includes('mebde') || t.includes('kokten');
+  return hasIptal && hasInceptionKeyword;
+}
+
+
+/**
+ * Bir Trafik poliçesinin 60 günlük Kısa Trafik (Galeri / Yetki Belgeli Satıcı) poliçesi olup olmadığını denetler.
+ * Kriterler:
+ * 1. Poliçe türü Trafik olmalı.
+ * 2. Orijinal başlangıç ve bitiş arasındaki süre 35 gün ile 330 gün arasında olmalı (genelde 60 gündür).
+ * 3. Plaka 999 ile başlamamalı (yabancı/geçici transit araçlar hariç).
+ */
+function isKisaSureliGaleriTrafik(rec) {
+  if (!rec || getPolicyCategory(rec) !== 'TRAFIK') return false;
+  if (!rec.dtBaslama || !rec.dtBitis) return false;
+
+  const plaka = (rec.plaka || '').trim().toUpperCase();
+  if (plaka.startsWith('999')) return false;
+
+  const diffDays = Math.round((rec.dtBitis.getTime() - rec.dtBaslama.getTime()) / (1000 * 3600 * 24));
+  return diffDays >= 35 && diffDays <= 330;
+}
+
+/**
+ * Poliçe türünü kesin olarak kategorize eder: 'TRAFIK', 'KASKO', veya 'DIGER'
+ * İMM (İhtiyari Mali Sorumluluk), Ferdi Kaza vb. poliçeler kesinlikle 'DIGER' döner.
+ */
+function getPolicyCategory(p) {
+  if (!p) return 'DIGER';
+  const konu = ((p.konuAdi || '') + ' ' + (p.urunKodu || '')).toUpperCase();
+
+  // 1. İMM / İhtiyari Mali Sorumluluk -> HER ZAMAN 'DIGER'
+  if (konu.includes('İMM') || konu.includes('IMM') || konu.includes('İHTİYARİ') || konu.includes('IHTIYARI')) {
+    return 'DIGER';
+  }
+
+  // 2. Zorunlu Mali Sorumluluk (Trafik) -> 'TRAFIK'
+  if (konu.includes('TRAFİK') || konu.includes('TRAFIK') || konu.includes('ZMS') || konu.includes('ZORUNLU MALİ')) {
+    return 'TRAFIK';
+  }
+
+  // 3. Kasko -> 'KASKO'
+  if (konu.includes('KASKO')) {
+    return 'KASKO';
+  }
+
+  // 4. Diğer tüm poliçeler (Ferdi Kaza, Koltuk, Sağlık, Konut vb.) -> 'DIGER'
+  return 'DIGER';
+}
+
+
+
+/**
+ * Masked TC/VKN karşılaştırması.
+ * Format: "3***2" → ilk ve son haneler görünür.
+ * İki değerin aynı kişiye ait olup olmadığını döner.
+ */
+function maskedIdMatch(a, b) {
+  if (!a || !b) return false;
+  a = a.trim(); b = b.trim();
+  if (a === b) return true;
+
+  // Biri tam, diğeri maskeli → tam olan ile maskelinin görünür kısmını karşılaştır
+  const fullA = !a.includes('*');
+  const fullB = !b.includes('*');
+
+  if (fullA && !fullB) {
+    // a tam, b maskeli
+    const bFirst = b[0]; const bLast = b[b.length - 1];
+    if (bFirst && bLast && a[0] === bFirst && a[a.length - 1] === bLast) return true;
+    return false;
+  }
+  if (!fullA && fullB) {
+    const aFirst = a[0]; const aLast = a[a.length - 1];
+    if (aFirst && aLast && b[0] === aFirst && b[b.length - 1] === aLast) return true;
+    return false;
+  }
+
+  // Her ikisi de maskeli → görünür kısımları kıyasla
+  if (!fullA && !fullB) {
+    if (a[0] !== b[0]) return false;  // ilk hane farklı → kesinlikle farklı kişi
+    if (a[a.length - 1] !== b[b.length - 1]) return false; // son hane farklı → farklı kişi
+    return true; // ilk ve son aynı → muhtemelen aynı kişi
+  }
+
+  return false;
+}
+
+/**
+ * Ad Soyad maskeli karşılaştırması.
+ * Format: "MU***" → başındaki 2 harf görünür.
+ */
+function maskedNameMatch(a, b) {
+  if (!a || !b) return false;
+  a = a.trim().toUpperCase(); b = b.trim().toUpperCase();
+  if (a === b) return true;
+
+  const maskA = a.includes('*');
+  const maskB = b.includes('*');
+
+  if (!maskA && !maskB) return a === b;
+
+  // Görünür kısımları al (***'dan önceki bölüm)
+  const visA = maskA ? a.split('*')[0] : a;
+  const visB = maskB ? b.split('*')[0] : b;
+
+  if (visA.length >= 2 && visB.length >= 2) {
+    return visA.substring(0, 2) === visB.substring(0, 2);
+  }
+  return visA === visB;
+}
+
+function processVehicleHistoryAnalysis(rawList) {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return { error: "İncelenecek poliçe bulunamadı." };
+  }
+
+  const records = rawList.map((item) => {
+    const cells = item.rowCells || {};
+    const detail = item.detail || {};
+
+    const isObj = typeof cells === 'object' && !Array.isArray(cells);
+
+    const sasi       = (detail['Şasi No'] || '').trim();
+    const motor      = (detail['Motor No'] || '').trim();
+    const marka      = (detail['Araç Markası'] || '').trim();
+    const tip        = (detail['Araç Tipi'] || '').trim();
+    const grup       = (detail['Araç Grup Kodu'] || '').trim();
+    const modelYili  = (detail['Model Yılı'] || '').trim();
+    const plakaIl    = (detail['Plaka İl Kodu'] || '').trim();
+    const plakaNo    = (detail['Plaka No'] || '').trim();
+    const fullPlaka  = (plakaIl ? plakaIl + ' ' : '') + plakaNo;
+
+    const sirket        = isObj ? (cells.sirket || '')        : (cells[0] || '');
+    const policeNo      = isObj ? (cells.policeNo || '')      : (cells[2] || '');
+    const yenilemeNo    = isObj ? (cells.yenilemeNo || '')    : (cells[3] || '');
+    const zeyilTuru     = isObj ? (cells.zeyilTuru || '')     : (cells[8] || '');
+    const zeyilTanzim   = isObj ? (cells.tanzim || '')        : (cells[9] || '');
+    const policeBaslama = isObj ? (cells.policeBaslama || '') : (cells[10] || '');
+    const policeBitis   = isObj ? (cells.policeBitis || '')   : (cells[11] || '');
+    const zeyilBaslama  = isObj ? (cells.zeyilBaslama || '')  : (cells[13] || '');
+    const urunKodu      = isObj ? (cells.urun || '')          : (cells[4] || '');
+    const hasar         = isObj ? (cells.hasar === 'Evet' || cells.hasar === 'evet' || (typeof cells.hasar === 'string' && cells.hasar.includes('Evet'))) : (cells[14] === 'Evet' || cells[14] === 'evet');
+
+    const kimlikNo   = (detail['Sigortalı Kimlik No'] || '').trim();
+    const kimlikTipi = (detail['Sigortalı Kimlik Tipi'] || '').trim();
+    const adSoyad    = (detail['Ad Soyad'] || '').trim();
+    let konuAdi = (detail['Konu Adı'] || urunKodu || '').trim().toUpperCase();
+    const urunUpper = (urunKodu || '').toUpperCase();
+    // Eğer ana sonuç tablosundaki ürün TRAFİK veya KASKO ise, detay penceresindeki İMM ek teminatı ana konuyu ezmemelidir
+    if ((urunUpper.includes('TRAFİK') || urunUpper.includes('TRAFIK') || urunUpper.includes('KASKO')) && konuAdi.includes('İMM')) {
+      konuAdi = urunUpper;
+    }
+
+    const dtBaslama  = parseTurkishDate(policeBaslama) || parseTurkishDate(zeyilTanzim);
+    const dtBitis    = parseTurkishDate(policeBitis);
+
+    return {
+      index: item.rowIndex,
+      sirket: sirket,
+      policeNo: policeNo,
+      yenilemeNo: yenilemeNo,
+      zeyilTuru: zeyilTuru,
+      zeyilTanzim: zeyilTanzim,
+      policeBaslama: policeBaslama,
+      zeyilBaslama: zeyilBaslama,
+      policeBitis: policeBitis,
+      urunKodu: urunKodu,
+      hasar: hasar,
+      dtBaslama: dtBaslama,
+      dtBitis: dtBitis,
+      konuAdi: konuAdi,
+      kimlikNo: kimlikNo,
+      kimlikTipi: kimlikTipi,
+      adSoyad: adSoyad,
+      plaka: fullPlaka.trim(),
+      sasi: sasi,
+      motor: motor,
+      marka: marka,
+      tip: tip,
+      grup: grup,
+      modelYili: modelYili
+    };
+  });
+
+  // Başlangıcından / Mebdeinden / Kökten İptal edilen poliçeleri tamamen filtrele (hiç yokmuş gibi davran)
+  const canceledInceptionPoliceNos = new Set();
+  records.forEach(r => {
+    if (isCanceledFromInception(r.zeyilTuru) && r.policeNo) {
+      canceledInceptionPoliceNos.add(r.policeNo.trim());
+    }
+  });
+
+  const validRecords = records.filter(r => {
+    if (isCanceledFromInception(r.zeyilTuru)) return false;
+    if (r.policeNo && canceledInceptionPoliceNos.has(r.policeNo.trim())) return false;
+    return true;
+  });
+
+  if (validRecords.length === 0) {
+    return { error: "İncelenen poliçelerin tümü başlangıcından iptal edilmiştir." };
+  }
+
+  validRecords.sort((a, b) => {
+    const tA = a.dtBaslama ? a.dtBaslama.getTime() : 0;
+    const tB = b.dtBaslama ? b.dtBaslama.getTime() : 0;
+    return tA - tB;
+  });
+
+  // Maskesiz (ya da en uzun görünür kısımlı) şasi ve motor numarasını bul
+  const bestVal = (field, list) => {
+    let best = '';
+    (list || []).forEach(r => {
+      const val = (r[field] || '').trim();
+      if (!val) return;
+      if (!val.includes('*')) { best = val; return; }
+      if (!best || val.replace(/\*/g,'').length > best.replace(/\*/g,'').length) best = val;
+    });
+    return best || '-';
+  };
+
+  // Araç bilgisini en güncel kayıttan al
+  const latestWithVehicle = [...validRecords].reverse().find(r => r.sasi || r.motor || r.marka) || validRecords[validRecords.length - 1];
+  const vehicleInfo = {
+    sasi:      bestVal('sasi', validRecords),
+    motor:     bestVal('motor', validRecords),
+    marka:     latestWithVehicle.marka    || '-',
+    tip:       latestWithVehicle.tip      || '-',
+    grup:      latestWithVehicle.grup     || '-',
+    modelYili: latestWithVehicle.modelYili || '-'
+  };
+
+  const ownerGroups = [];
+
+  validRecords.forEach((rec) => {
+    let matchedGroup = null;
+
+    if (rec.kimlikNo || rec.adSoyad) {
+      for (let i = ownerGroups.length - 1; i >= 0; i--) {
+        const og = ownerGroups[i];
+
+        const idMatch   = maskedIdMatch(rec.kimlikNo, og.kimlikNo);
+        const nameMatch = maskedNameMatch(rec.adSoyad, og.adSoyad);
+
+        // Aynı kişi = TC UYUŞMALI **VE** Ad Soyad UYUŞMALI
+        // "1***0 Cİ***" ile "1***0 CA***" → TC aynı görünse de ad farklı → farklı kişi
+        let isSamePerson = false;
+        if (rec.kimlikNo && og.kimlikNo && rec.adSoyad && og.adSoyad) {
+          isSamePerson = idMatch && nameMatch;
+        } else if (rec.kimlikNo && og.kimlikNo && (!rec.adSoyad || !og.adSoyad)) {
+          // Biri ad içermiyorsa yalnızca TC ye bak (zeyil/iptal kayıtlarda ad boş olabilir)
+          isSamePerson = idMatch;
+        } else if (rec.adSoyad && og.adSoyad && (!rec.kimlikNo || !og.kimlikNo)) {
+          // TC yok, sadece ada bak
+          isSamePerson = nameMatch;
+        }
+
+        if (isSamePerson) {
+          matchedGroup = og;
+          // Daha iyi (maskesiz) veriyi sakla
+          if (rec.kimlikNo && !rec.kimlikNo.includes('*') && (og.kimlikNo || '').includes('*')) {
+            og.kimlikNo = rec.kimlikNo;
+            og.hasUnmaskedUpgrade = true;
+          }
+          if (rec.adSoyad && !rec.adSoyad.includes('*') && (og.adSoyad || '').includes('*')) {
+            og.adSoyad = rec.adSoyad;
+            og.hasUnmaskedUpgrade = true;
+          }
+          break;
+        }
+      }
+    } else if (ownerGroups.length > 0) {
+      matchedGroup = ownerGroups[ownerGroups.length - 1];
+    }
+
+    if (!matchedGroup) {
+      matchedGroup = {
+        ownerId: ownerGroups.length + 1,
+        kimlikNo: rec.kimlikNo,
+        kimlikTipi: rec.kimlikTipi,
+        adSoyad: rec.adSoyad,
+        hasUnmaskedUpgrade: false,
+        policies: [],
+        plates: new Set(),
+        startDate: rec.dtBaslama,
+        endDate: rec.dtBitis,
+        trafikCount: 0,
+        kaskoCount: 0
+      };
+      ownerGroups.push(matchedGroup);
+    } else {
+      // Kimlik tipini zenginleştir — boşsa veya belirsizse güncelle
+      if (!matchedGroup.kimlikTipi && rec.kimlikTipi) {
+        matchedGroup.kimlikTipi = rec.kimlikTipi;
+      }
+    }
+
+    matchedGroup.policies.push(rec);
+    if (rec.plaka) matchedGroup.plates.add(rec.plaka);
+
+    // Kısa Süreli Trafik Poliçesi tespiti (Galeri / Yetki Belgeli Satıcı)
+    if (isKisaSureliGaleriTrafik(rec)) {
+      matchedGroup.isYetkiBelgeliSatici = true;
+    }
+
+    const cat = getPolicyCategory(rec);
+    if (cat === 'KASKO') {
+      matchedGroup.kaskoCount++;
+      if (rec.dtBaslama && (!matchedGroup.startDate || matchedGroup.isStartDateFromKasko)) {
+        matchedGroup.startDate = rec.dtBaslama;
+        matchedGroup.isStartDateFromKasko = true;
+      }
+      if (rec.dtBitis && (!matchedGroup.endDate || matchedGroup.isEndDateFromKasko)) {
+        matchedGroup.endDate = rec.dtBitis;
+        matchedGroup.isEndDateFromKasko = true;
+      }
+    } else if (cat === 'TRAFIK') {
+      matchedGroup.trafikCount++;
+      if (rec.dtBaslama && (!matchedGroup.startDate || rec.dtBaslama < matchedGroup.startDate || matchedGroup.isStartDateFromKasko)) {
+        matchedGroup.startDate = rec.dtBaslama;
+        matchedGroup.isStartDateFromKasko = false;
+      }
+      if (rec.dtBitis && (!matchedGroup.endDate || rec.dtBitis > matchedGroup.endDate || matchedGroup.isEndDateFromKasko)) {
+        matchedGroup.endDate = rec.dtBitis;
+        matchedGroup.isEndDateFromKasko = false;
+      }
+    }
+  });
+
+  const gaps = [];
+  const trafikRecords = records.filter(r => getPolicyCategory(r) === 'TRAFIK');
+  for (let i = 0; i < trafikRecords.length - 1; i++) {
+    const cur = trafikRecords[i];
+    const nxt = trafikRecords[i + 1];
+    if (cur.dtBitis && nxt.dtBaslama) {
+      const diffTime = nxt.dtBaslama.getTime() - cur.dtBitis.getTime();
+      const diffDays = Math.floor(diffTime / (1000 * 3600 * 24));
+      if (diffDays >= 1) {
+        gaps.push({
+          fromDate: formatDateTurkish(cur.dtBitis),
+          toDate: formatDateTurkish(nxt.dtBaslama),
+          gapDays: diffDays,
+          prevOwner: cur.adSoyad,
+          nextOwner: nxt.adSoyad
+        });
+      }
+    }
+  }
+
+  const totalTrafik = records.filter(r => getPolicyCategory(r) === 'TRAFIK').length;
+  const totalKasko = records.filter(r => getPolicyCategory(r) === 'KASKO').length;
+  const uniquePlates = Array.from(new Set(records.map(r => r.plaka).filter(Boolean)));
+  const totalGapDays = gaps.reduce((acc, g) => acc + g.gapDays, 0);
+
+  return {
+    vehicleInfo: vehicleInfo,
+    ownerGroups: ownerGroups,
+    gaps: gaps,
+    totalRecords: records.length,
+    totalTrafik: totalTrafik,
+    totalKasko: totalKasko,
+    totalOwners: ownerGroups.length,
+    totalGapDays: totalGapDays,
+    uniquePlates: uniquePlates
+  };
+}
+
+function renderAracAnalizReport(data) {
+  if (data.error) {
+    document.getElementById("arac-analiz-kpi-cards").innerHTML = `
+      <div class="col-12">
+        <div class="alert alert-danger py-3 text-center fw-bold">${data.error}</div>
+      </div>
+    `;
+    return;
+  }
+
+  // 1. Her grup için poliçeleri birleştir, zeyil iptallerini işle ve net başlangıç/bitiş tarihlerini belirle
+  data.ownerGroups.forEach(og => {
+    const mergedPolicies = [];
+    const policyGroups = {};
+    
+    og.policies.forEach(p => {
+      const key = p.policeNo ? p.policeNo.trim() : ('empty-' + Math.random());
+      if (!policyGroups[key]) {
+        policyGroups[key] = [];
+      }
+      policyGroups[key].push(p);
+    });
+
+    Object.keys(policyGroups).forEach(key => {
+      const group = policyGroups[key];
+      // Başlangıcından İptal edilen poliçe grubunu atla
+      if (group.some(p => isCanceledFromInception(p.zeyilTuru))) return;
+
+      group.sort((a, b) => (a.dtBaslama ? a.dtBaslama.getTime() : 0) - (b.dtBaslama ? b.dtBaslama.getTime() : 0));
+      
+      const oldest = group[0];
+      const newest = group[group.length - 1];
+      const hasar = group.some(p => p.hasar);
+      
+      let finalBitisDate = oldest.dtBitis;
+      let finalBitisStr = oldest.policeBitis;
+      
+      if (group.length > 1) {
+        const terminates = group.some(p => {
+          const zType = (p.zeyilTuru || '').toLowerCase();
+          return zType.includes('iptal') || zType.includes('satış') || zType.includes('satis');
+        });
+        if (terminates) {
+          if (newest.zeyilBaslama && oldest.policeBaslama && newest.zeyilBaslama !== oldest.policeBaslama) {
+            finalBitisStr = newest.zeyilBaslama;
+            finalBitisDate = parseTurkishDate(newest.zeyilBaslama);
+          }
+        }
+      }
+
+      mergedPolicies.push({
+        konuAdi: oldest.konuAdi,
+        zeyilBaslama: oldest.zeyilBaslama,
+        policeBitis: finalBitisStr,
+        dtBaslama: oldest.dtBaslama,
+        dtBitis: finalBitisDate,
+        urunKodu: oldest.urunKodu,
+        hasar: hasar,
+        sirket: oldest.sirket,
+        policeNo: oldest.policeNo,
+        yenilemeNo: oldest.yenilemeNo,
+        zeyilTuru: newest.zeyilTuru,
+        policeBaslama: oldest.policeBaslama
+      });
+    });
+
+    mergedPolicies.sort((a, b) => (a.dtBaslama ? a.dtBaslama.getTime() : 0) - (b.dtBaslama ? b.dtBaslama.getTime() : 0));
+    
+    // Birleştirilmiş poliçeleri grupta sakla
+    og.mergedPolicies = mergedPolicies;
+
+    const mergedTrafik = mergedPolicies.filter(p => getPolicyCategory(p) === 'TRAFIK');
+    const targetForDates = mergedTrafik.length > 0 ? mergedTrafik : mergedPolicies;
+    
+    let ogStart = null;
+    let ogEnd = null;
+    targetForDates.forEach(p => {
+      if (p.dtBaslama && (!ogStart || p.dtBaslama < ogStart)) ogStart = p.dtBaslama;
+      if (p.dtBitis && (!ogEnd || p.dtBitis > ogEnd)) ogEnd = p.dtBitis;
+    });
+
+    og.startDate = ogStart;
+    og.endDate = ogEnd;
+  });
+
+  // 2. Birleştirilmiş Trafik poliçelerine göre genel "Sigortasız Boşluk" hesabını düzelt
+  const allMergedTrafik = [];
+  data.ownerGroups.forEach(og => {
+    const traffic = (og.mergedPolicies || []).filter(p => getPolicyCategory(p) === 'TRAFIK');
+    allMergedTrafik.push(...traffic);
+  });
+  // Kronolojik sırala (eski -> yeni)
+  allMergedTrafik.sort((a, b) => (a.dtBaslama ? a.dtBaslama.getTime() : 0) - (b.dtBaslama ? b.dtBaslama.getTime() : 0));
+  
+  const globalGaps = [];
+  for (let i = 0; i < allMergedTrafik.length - 1; i++) {
+    const cur = allMergedTrafik[i];
+    const nxt = allMergedTrafik[i + 1];
+    if (cur.dtBitis && nxt.dtBaslama) {
+      const diffTime = nxt.dtBaslama.getTime() - cur.dtBitis.getTime();
+      const diffDays = Math.floor(diffTime / (1000 * 3600 * 24));
+      if (diffDays >= 1) {
+        globalGaps.push({ gapDays: diffDays });
+      }
+    }
+  }
+  const computedTotalGapDays = globalGaps.reduce((acc, g) => acc + g.gapDays, 0);
+
+  const v = data.vehicleInfo;
+
+  // Orijinal modal header'ı gizle — yeni zengin araç bilgi kartı zaten başlık görevini üstleniyor
+  const origHeader = document.querySelector('#aracGecmisiAnalizModal .modal-header');
+  if (origHeader) origHeader.style.display = 'none';
+
+  // — Ek istatistikler —
+  const firstOwner = data.ownerGroups[0];
+  const lastOwner  = data.ownerGroups[data.ownerGroups.length - 1];
+  const firstDate  = firstOwner?.startDate;
+  const lastDate   = lastOwner?.endDate || lastOwner?.startDate;
+
+  // Toplam kayıt süresi (gün)
+  let totalSpanDays = 0;
+  let totalSpanStr  = '-';
+  if (firstDate && lastDate) {
+    totalSpanDays = Math.floor((lastDate - firstDate) / (1000 * 3600 * 24));
+    totalSpanStr  = formatDaysToDuration(totalSpanDays);
+  }
+
+  // Hasarlı kayıt sayısı
+  let hasarliCount = 0;
+  data.ownerGroups.forEach(og => {
+    (og.policies || []).forEach(p => { if (p.hasar) hasarliCount++; });
+  });
+
+  // Sahip tipi ve Yetki Belgeli Satıcı dağılımı
+  let sahisCount  = 0;
+  let sirketCount = 0;
+  let yetkiBelgeliCount = 0;
+  data.ownerGroups.forEach(og => {
+    const kt = (og.kimlikTipi || '').toLowerCase();
+    if (kt.includes('vergi')) sirketCount++;
+    else if (kt.includes('tc'))  sahisCount++;
+    if (og.isYetkiBelgeliSatici) yetkiBelgeliCount++;
+  });
+
+  // Plakalar
+  const plakalarStr = (data.uniquePlates || []).filter(Boolean).join(' • ') || '-';
+
+  // Son sahibin son plakası (Set ekleme sırasını koruduğu için sonuncusu en güncel)
+  const lastOwnerPlates = lastOwner ? Array.from(lastOwner.plates || []).filter(Boolean) : [];
+  const lastPlaka = lastOwnerPlates.length > 0 ? lastOwnerPlates[lastOwnerPlates.length - 1] : '';
+
+  // Genel risk seviyesi
+  const riskLevel = computedTotalGapDays > 30 ? 'Yüksek Risk'
+                  : computedTotalGapDays > 0  ? 'Orta Risk'
+                  : 'Düşük Risk';
+  const riskColor = computedTotalGapDays > 30 ? '#dc3545'
+                  : computedTotalGapDays > 0  ? '#fd7e14'
+                  : '#198754';
+  const riskIcon  = computedTotalGapDays > 30 ? 'fa-skull-crossbones'
+                  : computedTotalGapDays > 0  ? 'fa-triangle-exclamation'
+                  : 'fa-shield-check';
+
+  const reportDate = new Date().toLocaleDateString('tr-TR', { day:'2-digit', month:'long', year:'numeric' });
+
+  const kpiHtml = `
+    <!-- ARAÇ BİLGİ KARTI -->
+    <div class="col-12 mb-1">
+      <div class="rounded-3 border overflow-hidden shadow-sm" style="border-color: #dee2e6 !important;">
+        <!-- Başlık şeridi -->
+        <div class="d-flex align-items-center gap-3 px-4 py-3" style="background: linear-gradient(135deg, #1a1f2e 0%, #2d3748 100%);">
+          <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
+               style="width:52px;height:52px;background:rgba(255,193,7,0.15);border:1px solid rgba(255,193,7,0.3);">
+            <i class="fa-solid fa-car text-warning fs-4"></i>
+          </div>
+          <div class="flex-grow-1">
+            <div class="fw-bold text-white fs-5 lh-1 mb-1">
+              ${v.marka} ${v.tip !== '-' ? v.tip : ''} <span class="text-warning">(${v.modelYili})</span>
+              ${lastPlaka ? `<span class="badge ms-2 fw-bold font-monospace" style="background:rgba(255,193,7,0.25);color:#ffc107;border:1px solid rgba(255,193,7,0.4);font-size:0.8rem;vertical-align:middle;">
+                <i class="fa-solid fa-hashtag me-1" style="font-size:0.65rem;"></i>${lastPlaka}</span>` : ''}
+            </div>
+            <div class="text-white-50 small d-flex flex-wrap gap-3 mt-1">
+              <span>Grup: <span class="text-white-75">${v.grup}</span></span>
+              ${v.sasi !== '-' ? `<span><i class="fa-solid fa-barcode me-1 opacity-50"></i>Şasi: <span class="font-monospace text-white">${v.sasi}</span>${!v.sasi.includes('*') ? ' <i class="fa-solid fa-circle-check text-success" style="font-size:0.65rem;" title="Maskesiz"></i>' : ''}</span>` : ''}
+              ${v.motor !== '-' ? `<span><i class="fa-solid fa-gear me-1 opacity-50"></i>Motor: <span class="font-monospace text-white">${v.motor}</span>${!v.motor.includes('*') ? ' <i class="fa-solid fa-circle-check text-success" style="font-size:0.65rem;" title="Maskesiz"></i>' : ''}</span>` : ''}
+            </div>
+          </div>
+          <div class="text-end flex-shrink-0 d-none d-md-block">
+            <div class="text-white-50 small mb-1"><i class="fa-regular fa-calendar me-1"></i>Rapor Tarihi</div>
+            <div class="text-white fw-semibold small">${reportDate}</div>
+          </div>
+        </div>
+        <!-- Plaka şeridi -->
+        ${plakalarStr !== '-' ? `
+        <div class="px-4 py-2 d-flex align-items-center gap-2 flex-wrap" style="background:#f8f9fa;border-top:1px solid #e9ecef;">
+          <span class="text-muted small fw-semibold"><i class="fa-solid fa-id-card me-1"></i>Sistemde Görülen Plakalar:</span>
+          ${(data.uniquePlates || []).filter(Boolean).map(p => `<span class="badge bg-dark-subtle text-dark border border-secondary border-opacity-25 font-monospace px-2">${p}</span>`).join('')}
+        </div>` : ''}
+      </div>
+    </div>
+
+    <!-- RİSK ŞERIDI -->
+    <div class="col-12">
+      <div class="rounded-3 px-4 py-2 d-flex align-items-center justify-content-between flex-wrap gap-2"
+           style="background:${computedTotalGapDays > 0 ? 'rgba(220,53,69,0.08)' : 'rgba(25,135,84,0.08)'}; border:1px solid ${riskColor}40;">
+        <div class="d-flex align-items-center gap-2">
+          <i class="fa-solid ${riskIcon} fs-5" style="color:${riskColor}"></i>
+          <span class="fw-bold" style="color:${riskColor}">${riskLevel}</span>
+          <span class="text-muted small">—
+            ${computedTotalGapDays > 0
+              ? `Toplam <strong>${computedTotalGapDays} gün</strong> sigortasız boşluk tespit edildi`
+              : 'Tüm trafik poliçeleri kesintisiz zincirleniyor'}
+          </span>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          ${hasarliCount > 0 ? `<span class="badge bg-danger-subtle text-danger border border-danger border-opacity-25"><i class="fa-solid fa-car-burst me-1"></i>${hasarliCount} Hasarlı Kayıt</span>` : '<span class="badge bg-success-subtle text-success border border-success border-opacity-25"><i class="fa-solid fa-check me-1"></i>Hasar Kaydı Yok</span>'}
+          ${totalSpanDays > 0 ? `<span class="badge bg-secondary-subtle text-secondary border border-secondary border-opacity-25"><i class="fa-regular fa-clock me-1"></i>${totalSpanStr} Kayıt Geçmişi</span>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI KARTLARI — Satır 1 -->
+    <div class="col-md-3 col-6">
+      <div class="p-3 rounded-3 border shadow-sm text-center h-100" style="border-color:#e9ecef !important; background:linear-gradient(135deg,#f0f4ff,#ffffff);">
+        <div class="text-muted small fw-bold text-uppercase mb-2"><i class="fa-solid fa-users text-primary me-1"></i>Sahiplik</div>
+        <div class="fs-3 fw-bold text-primary lh-1">${data.totalOwners}</div>
+        <div class="small text-muted mt-1">Farklı Müşteri</div>
+        <hr class="my-2 opacity-25">
+        <div class="small">
+          ${sahisCount > 0  ? `<span class="badge bg-info-subtle text-info border border-info border-opacity-25 me-1"><i class="fa-solid fa-person me-1"></i>${sahisCount} Şahıs</span>` : ''}
+          ${sirketCount > 0 ? `<span class="badge bg-warning-subtle text-warning border border-warning border-opacity-25 me-1"><i class="fa-solid fa-building me-1"></i>${sirketCount} Şirket</span>` : ''}
+          ${yetkiBelgeliCount > 0 ? `<span class="badge bg-primary-subtle text-primary border border-primary border-opacity-25 me-1" title="60 Günlük Kısa Süreli Trafik Poliçeli Satıcılar"><i class="fa-solid fa-store me-1"></i>${yetkiBelgeliCount} Yetki Belgeli</span>` : ''}
+          ${data.totalOwners > 1 ? `<div class="text-muted mt-1" style="font-size:0.7rem;">${data.totalOwners - 1} kez el değiştirdi</div>` : '<div class="text-muted mt-1" style="font-size:0.7rem;">İlk sahibinde</div>'}
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="p-3 rounded-3 border shadow-sm text-center h-100" style="border-color:#e9ecef !important; background:linear-gradient(135deg,#f0fff4,#ffffff);">
+        <div class="text-muted small fw-bold text-uppercase mb-2"><i class="fa-solid fa-file-contract text-success me-1"></i>Poliçeler</div>
+        <div class="lh-1 mb-1">
+          <span class="fs-4 fw-bold text-success">${data.totalTrafik}</span>
+          <span class="text-muted small"> trafik</span>
+        </div>
+        <div class="lh-1">
+          <span class="fs-4 fw-bold text-info">${data.totalKasko}</span>
+          <span class="text-muted small"> kasko</span>
+        </div>
+        <hr class="my-2 opacity-25">
+        <div class="text-muted" style="font-size:0.75rem;">Toplam ${data.totalRecords} işlem/zeyil kaydı</div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="p-3 rounded-3 border shadow-sm text-center h-100" style="border-color:#e9ecef !important; background:${computedTotalGapDays > 0 ? 'linear-gradient(135deg,#fff5f5,#ffffff)' : 'linear-gradient(135deg,#f0fff4,#ffffff)'};">
+        <div class="text-muted small fw-bold text-uppercase mb-2">
+          <i class="fa-solid fa-triangle-exclamation ${computedTotalGapDays > 0 ? 'text-danger' : 'text-success'} me-1"></i>Sigortasız Süre
+        </div>
+        <div class="fs-3 fw-bold lh-1 ${computedTotalGapDays > 0 ? 'text-danger' : 'text-success'}">${computedTotalGapDays > 0 ? computedTotalGapDays : '0'}</div>
+        <div class="small ${computedTotalGapDays > 0 ? 'text-danger' : 'text-success'} mt-1">gün boşluk</div>
+        <hr class="my-2 opacity-25">
+        <div class="text-muted" style="font-size:0.75rem;">${computedTotalGapDays > 0 ? '≈ ' + formatDaysToDuration(computedTotalGapDays) : 'Kesintisiz poliçe zinciri'}</div>
+      </div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="p-3 rounded-3 border shadow-sm text-center h-100" style="border-color:#e9ecef !important; background:${hasarliCount > 0 ? 'linear-gradient(135deg,#fff5f5,#ffffff)' : 'linear-gradient(135deg,#f0fff4,#ffffff)'};">
+        <div class="text-muted small fw-bold text-uppercase mb-2">
+          <i class="fa-solid fa-car-burst ${hasarliCount > 0 ? 'text-danger' : 'text-success'} me-1"></i>Hasar Durumu
+        </div>
+        <div class="fs-3 fw-bold lh-1 ${hasarliCount > 0 ? 'text-danger' : 'text-success'}">${hasarliCount}</div>
+        <div class="small ${hasarliCount > 0 ? 'text-danger' : 'text-success'} mt-1">${hasarliCount > 0 ? 'hasarlı kayıt' : 'hasar yok'}</div>
+        <hr class="my-2 opacity-25">
+        <div class="text-muted" style="font-size:0.75rem;">${data.totalKasko > 0 ? data.totalKasko + ' dönem kasko teminatlı' : 'Hiç kasko yapılmamış'}</div>
+      </div>
+    </div>
+
+    <!-- DÖNEM ÇİZELGESİ -->
+    ${firstDate && lastDate ? `
+    <div class="col-12">
+      <div class="rounded-3 border px-4 py-3 shadow-sm" style="background:#f8f9fa;">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <i class="fa-solid fa-timeline text-primary"></i>
+          <span class="fw-bold small text-uppercase text-muted">Sahiplik Zaman Çizelgesi</span>
+          <span class="ms-auto text-muted" style="font-size:0.72rem;">${formatDateTurkish(firstDate)} → ${formatDateTurkish(lastDate)} · Toplam ${totalSpanStr}</span>
+        </div>
+        <div class="d-flex align-items-stretch rounded-2 overflow-hidden" style="height:28px;gap:2px;">
+          ${data.ownerGroups.map((og, i) => {
+            const ogStart = og.startDate || firstDate;
+            const ogEnd   = og.endDate   || lastDate;
+            const span    = Math.max(1, Math.floor((ogEnd - ogStart) / (1000 * 3600 * 24)));
+            const pct     = Math.max(3, Math.round((span / Math.max(totalSpanDays, 1)) * 100));
+            const colors  = ['#0d6efd','#198754','#fd7e14','#6f42c1','#20c997','#dc3545','#0dcaf0'];
+            const col     = colors[i % colors.length];
+            return `<div class="d-flex align-items-center justify-content-center text-white fw-bold" 
+                         style="flex:${pct};background:${col};min-width:0;font-size:0.65rem;white-space:nowrap;overflow:hidden;padding:0 4px;"
+                         title="Sahip #${og.ownerId} — ${og.adSoyad || '?'} · ${formatDateTurkish(ogStart)} → ${formatDateTurkish(ogEnd)}">#${og.ownerId}</div>`;
+          }).join('')}
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          ${data.ownerGroups.map((og, i) => {
+            const colors = ['#0d6efd','#198754','#fd7e14','#6f42c1','#20c997','#dc3545','#0dcaf0'];
+            const col    = colors[i % colors.length];
+            return `<span class="small d-flex align-items-center gap-1">
+              <span class="rounded-circle d-inline-block flex-shrink-0" style="width:10px;height:10px;background:${col};"></span>
+              <span class="text-muted">#${og.ownerId} ${og.adSoyad || 'Bilinmiyor'}</span>
+            </span>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>` : ''}
+  `;
+  document.getElementById("arac-analiz-kpi-cards").innerHTML = kpiHtml;
+
+
+  let timelineHtml = '';
+
+  data.ownerGroups.forEach((og, idx) => {
+    // Birleştirilmiş poliçeler ön-işlem döngüsünde hesaplandı ve grupta saklandı!
+    const mergedPolicies = og.mergedPolicies || [];
+    
+    const mergedTrafik = mergedPolicies.filter(p => getPolicyCategory(p) === 'TRAFIK');
+    const mergedKasko = mergedPolicies.filter(p => getPolicyCategory(p) === 'KASKO');
+    const mergedDiger = mergedPolicies.filter(p => getPolicyCategory(p) === 'DIGER');
+
+
+    const mergedTrafikCount = mergedTrafik.length;
+    const mergedKaskoCount = mergedKasko.length;
+    const mergedDigerCount = mergedDiger.length;
+
+    const startStr = formatDateTurkish(og.startDate);
+    const endStr = formatDateTurkish(og.endDate);
+    const platesStr = Array.from(og.plates).join(', ') || '-';
+
+    timelineHtml += `
+      <div class="card border border-primary border-opacity-25 mb-4 shadow-sm" style="border-radius: 14px;">
+        <div class="card-header bg-primary bg-opacity-10 py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2" style="border-top-left-radius: 14px; border-top-right-radius: 14px;">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary fs-6 px-3 py-2">Sahip #${og.ownerId}</span>
+            <div>
+              <h6 class="fw-bold mb-0 text-body fs-5">${og.adSoyad || 'Bilinmeyen Müşteri'}
+                ${ (og.kimlikTipi || '').toLowerCase().includes('vergi')
+                    ? '<span class="badge bg-warning-subtle text-warning border border-warning border-opacity-50 ms-2" title="Sigortalı Kimlik Tipi: Vergi Kimlik"><i class="fa-solid fa-building me-1"></i>Şirket</span>'
+                    : (og.kimlikTipi || '').toLowerCase().includes('tc')
+                    ? '<span class="badge bg-info-subtle text-info border border-info border-opacity-50 ms-2" title="Sigortalı Kimlik Tipi: TC Kimlik"><i class="fa-solid fa-person me-1"></i>Şahıs</span>'
+                    : ''
+                }
+                ${ og.isYetkiBelgeliSatici
+                    ? '<span class="badge bg-primary-subtle text-primary border border-primary border-opacity-50 ms-2" title="Araç Alım Satım Yetki Belgeli Satıcı (60 Günlük Kısa Trafik Poliçesi)"><i class="fa-solid fa-store me-1"></i>Yetki Belgeli Satıcı</span>'
+                    : ''
+                }
+              </h6>
+              <div class="small text-muted">
+                <strong>TC/VKN:</strong> ${og.kimlikNo || '-'}
+                ${og.hasUnmaskedUpgrade ? '<span class="badge bg-success-subtle text-success border border-success border-opacity-25 ms-2"><i class="fa-solid fa-wand-magic-sparkles me-1"></i>Maskeli Kayıt Birleştirildi</span>' : ''}
+              </div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="badge bg-body-tertiary text-body border py-2 px-3"><i class="fa-solid fa-calendar me-1 text-primary"></i>${startStr} – ${endStr}</span>
+            <span class="badge bg-body-tertiary text-body border py-2 px-3"><i class="fa-solid fa-id-card me-1 text-info"></i>Plaka: <strong>${platesStr}</strong></span>
+            <span class="badge bg-success py-2 px-3">${mergedTrafikCount} Trafik / ${mergedKaskoCount} Kasko${mergedDigerCount > 0 ? ' / ' + mergedDigerCount + ' Diğer' : ''}</span>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          
+          <!-- Zorunlu Trafik Sigortaları Tablosu -->
+          <div class="px-4 py-2 bg-primary bg-opacity-10 fw-bold text-primary" style="font-size: 0.88rem; border-bottom: 1px solid rgba(0,0,0,0.08);">
+            <i class="fa-solid fa-car me-2"></i>Zorunlu Trafik Sigortaları
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+              <thead class="table-light">
+                <tr>
+                  <th style="width: 40px;" class="ps-3">#</th>
+                  <th>Konu / Tür</th>
+                  <th>Başlangıç</th>
+                  <th>Bitiş</th>
+                  <th>Zeyil Türü</th>
+                  <th>Şirket</th>
+                  <th>Poliçe No</th>
+                  <th class="pe-3">Hasar</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${mergedTrafik.map((p, pIdx) => {
+                  let row = `
+                    <tr>
+                      <td class="ps-3 fw-bold text-muted">${pIdx + 1}</td>
+                      <td><span class="badge bg-primary">${p.konuAdi || 'TRAFİK'}</span></td>
+                      <td class="fw-semibold">${p.zeyilBaslama}</td>
+                      <td class="fw-semibold">${p.policeBitis}</td>
+                      <td>${p.zeyilTuru}</td>
+                      <td>${p.sirket}</td>
+                      <td class="font-monospace fw-bold text-primary">${p.policeNo} / ${p.yenilemeNo}</td>
+                      <td class="pe-3">${p.hasar ? '<span class="badge bg-danger">Hasar Var</span>' : '<span class="badge bg-secondary opacity-75">Yok</span>'}</td>
+                    </tr>
+                  `;
+                  
+                  // Ardışık iki Trafik poliçesi arasındaki sigortasız boşluk kontrolü
+                  if (pIdx < mergedTrafik.length - 1) {
+                    const nxt = mergedTrafik[pIdx + 1];
+                    if (p.dtBitis && nxt.dtBaslama) {
+                      const diffTime = nxt.dtBaslama.getTime() - p.dtBitis.getTime();
+                      const diffDays = Math.floor(diffTime / (1000 * 3600 * 24));
+                      if (diffDays >= 1) {
+                        row += `
+                          <tr class="table-danger-subtle table-active text-danger fw-bold" style="font-size: 0.8rem; background: rgba(220, 53, 69, 0.07) !important;">
+                            <td colspan="8" class="text-center py-2">
+                              <i class="fa-solid fa-triangle-exclamation me-2"></i>Sigortasız Boşluk: ${formatDaysToDuration(diffDays)} (${diffDays} Gün) (${formatDateTurkish(p.dtBitis)} – ${formatDateTurkish(nxt.dtBaslama)})
+                            </td>
+                          </tr>
+                        `;
+                      }
+                    }
+                  }
+                  return row;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Kasko Sigortaları Tablosu (Sadece Kasko poliçesi varsa gösterilir) -->
+          ${mergedKasko.length > 0 ? `
+            <div class="px-4 py-2 bg-info bg-opacity-10 fw-bold text-info border-top" style="font-size: 0.88rem; border-bottom: 1px solid rgba(0,0,0,0.08);">
+              <i class="fa-solid fa-shield-halved me-2"></i>Kasko Sigortaları
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                <thead class="table-light">
+                  <tr>
+                    <th style="width: 40px;" class="ps-3">#</th>
+                    <th>Konu / Tür</th>
+                    <th>Başlangıç</th>
+                    <th>Bitiş</th>
+                    <th>Zeyil Türü</th>
+                    <th>Şirket</th>
+                    <th>Poliçe No</th>
+                    <th class="pe-3">Hasar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${(function() {
+                    let kaskoRows = '';
+                    
+                    // Kaskosuz Başlangıç Süresi Kontrolü (İlk Trafik Sigortası ile İlk Kasko Sigortası Başlangıcı Arasındaki Boşluk)
+                    const earliestTrafik = mergedTrafik[0];
+                    const earliestKasko = mergedKasko[0];
+                    if (earliestTrafik && earliestKasko && earliestTrafik.dtBaslama && earliestKasko.dtBaslama) {
+                      const kaskoLessDays = Math.floor((earliestKasko.dtBaslama.getTime() - earliestTrafik.dtBaslama.getTime()) / (1000 * 3600 * 24));
+                      if (kaskoLessDays >= 1) {
+                        kaskoRows += `
+                          <tr class="table-warning text-warning-emphasis fw-bold" style="font-size: 0.8rem; background: rgba(255, 193, 7, 0.08) !important;">
+                            <td colspan="8" class="text-center py-2">
+                              <i class="fa-solid fa-triangle-exclamation me-2"></i>Kaskosuz Başlangıç Süresi: ${formatDaysToDuration(kaskoLessDays)} (${kaskoLessDays} Gün)
+                            </td>
+                          </tr>
+                        `;
+                      }
+                    }
+                    
+                    // Kasko poliçelerini listele
+                    mergedKasko.forEach((p, pIdx) => {
+                      kaskoRows += `
+                        <tr>
+                          <td class="ps-3 fw-bold text-muted">${pIdx + 1}</td>
+                          <td><span class="badge bg-info">${p.konuAdi || 'KASKO'}</span></td>
+                          <td class="fw-semibold">${p.zeyilBaslama}</td>
+                          <td class="fw-semibold">${p.policeBitis}</td>
+                          <td>${p.zeyilTuru}</td>
+                          <td>${p.sirket}</td>
+                          <td class="font-monospace fw-bold text-info">${p.policeNo} / ${p.yenilemeNo}</td>
+                          <td class="pe-3">${p.hasar ? '<span class="badge bg-danger">Hasar Var</span>' : '<span class="badge bg-secondary opacity-75">Yok</span>'}</td>
+                        </tr>
+                      `;
+                      
+                      // Ardışık iki Kasko poliçesi arasındaki kaskosuz boşluk kontrolü
+                      if (pIdx < mergedKasko.length - 1) {
+                        const nxt = mergedKasko[pIdx + 1];
+                        if (p.dtBitis && nxt.dtBaslama) {
+                          const diffTime = nxt.dtBaslama.getTime() - p.dtBitis.getTime();
+                          const diffDays = Math.floor(diffTime / (1000 * 3600 * 24));
+                          if (diffDays >= 1) {
+                            kaskoRows += `
+                              <tr class="table-danger-subtle table-active text-danger fw-bold" style="font-size: 0.8rem; background: rgba(220, 53, 69, 0.07) !important;">
+                                <td colspan="8" class="text-center py-2">
+                                  <i class="fa-solid fa-triangle-exclamation me-2"></i>Kaskosuz Boşluk: ${formatDaysToDuration(diffDays)} (${diffDays} Gün) (${formatDateTurkish(p.dtBitis)} – ${formatDateTurkish(nxt.dtBaslama)})
+                                </td>
+                              </tr>
+                            `;
+                          }
+                        }
+                      }
+                    });
+                    return kaskoRows;
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
+          <!-- Diğer Sigortalar Tablosu (Gizli Bölüm - Butonla Açılır) -->
+          ${mergedDiger.length > 0 ? `
+            <div class="diger-sigortalar-section" style="display: none;">
+              <div class="px-4 py-2 bg-secondary bg-opacity-10 fw-bold text-secondary border-top" style="font-size: 0.88rem; border-bottom: 1px solid rgba(0,0,0,0.08);">
+                <i class="fa-solid fa-umbrella me-2"></i>Diğer Sigortalar
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.84rem;">
+                  <thead class="table-light">
+                    <tr>
+                      <th style="width: 40px;" class="ps-3">#</th>
+                      <th>Konu / Tür</th>
+                      <th>Başlangıç</th>
+                      <th>Bitiş</th>
+                      <th>Zeyil Türü</th>
+                      <th>Şirket</th>
+                      <th>Poliçe No</th>
+                      <th class="pe-3">Hasar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${mergedDiger.map((p, pIdx) => `
+                      <tr>
+                        <td class="ps-3 fw-bold text-muted">${pIdx + 1}</td>
+                        <td><span class="badge bg-secondary">${p.konuAdi || 'DİĞER'}</span></td>
+                        <td class="fw-semibold">${p.zeyilBaslama}</td>
+                        <td class="fw-semibold">${p.policeBitis}</td>
+                        <td>${p.zeyilTuru}</td>
+                        <td>${p.sirket}</td>
+                        <td class="font-monospace fw-bold text-secondary">${p.policeNo} / ${p.yenilemeNo}</td>
+                        <td class="pe-3">${p.hasar ? '<span class="badge bg-danger">Hasar Var</span>' : '<span class="badge bg-secondary opacity-75">Yok</span>'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+        ${(() => {
+          // Sonraki sahiple arasında sigortasız boşluk var mı? Varsa kartın içinde göster
+          if (idx < data.ownerGroups.length - 1) {
+            const nextOg = data.ownerGroups[idx + 1];
+            if (og.endDate && nextOg.startDate) {
+              const diffTime = nextOg.startDate.getTime() - og.endDate.getTime();
+              const diffDays = Math.floor(diffTime / (1000 * 3600 * 24));
+              if (diffDays >= 1) {
+                return `
+                  <div class="mx-3 mb-3 mt-2">
+                    <div class="alert alert-danger border-danger border-opacity-50 py-2 px-3 mb-0 d-flex align-items-center gap-2 rounded-3" style="border-style:dashed !important;">
+                      <i class="fa-solid fa-clock-rotate-left fs-5 flex-shrink-0"></i>
+                      <div>
+                        <div class="fw-bold small">Sonraki Sahibe Geçişte Sigortasız Dönem</div>
+                        <div class="small opacity-75">${formatDateTurkish(og.endDate)} – ${formatDateTurkish(nextOg.startDate)} arasında <strong>${diffDays} gün (${formatDaysToDuration(diffDays)})</strong> sigortasız kalmış</div>
+                      </div>
+                    </div>
+                  </div>`;
+              }
+            }
+          }
+          return '';
+        })()}
+
+        </div>
+      </div>
+    `;
+
+  });  // forEach ownerGroups sonu
+
+  document.getElementById("arac-analiz-timeline").innerHTML = timelineHtml;
+}
+
+window.toggleDigerSigortalar = function() {
+  const sections = document.querySelectorAll('.diger-sigortalar-section');
+  const btn = document.getElementById('toggle-diger-sigortalar-btn');
+  if (sections.length === 0) {
+    showNotification("Bu araçta Trafik/Kasko dışında diğer sigorta kaydı bulunmuyor.", "warning");
+    return;
+  }
+  
+  const isHidden = sections[0].style.display === 'none';
+  sections.forEach(sec => {
+    sec.style.display = isHidden ? 'block' : 'none';
+  });
+  
+  if (isHidden) {
+    btn.innerHTML = '<i class="fa-solid fa-eye-slash me-2"></i>Diğer Sigortaları Gizle';
+    btn.classList.remove('btn-outline-secondary');
+    btn.classList.add('btn-secondary');
+    showNotification("Diğer sigorta kayıtları listelendi.", "info");
+  } else {
+    btn.innerHTML = '<i class="fa-solid fa-eye me-2"></i>Diğer Sigortaları Göster';
+    btn.classList.remove('btn-secondary');
+    btn.classList.add('btn-outline-secondary');
+    showNotification("Diğer sigorta kayıtları gizlendi.", "info");
+  }
+};
+
+window.closeAracGecmisiAnalizModal = function() {
+  const modalEl = document.getElementById("aracGecmisiAnalizModal");
+  if (modalEl) {
+    try {
+      if (window.bootstrap && bootstrap.Modal) {
+        const bsModal = bootstrap.Modal.getInstance(modalEl);
+        if (bsModal) bsModal.hide();
+      }
+    } catch(e){}
+    modalEl.classList.remove("show");
+    modalEl.style.display = "none";
+
+    // Orijinal modal header'ı tekrar göster (bir sonraki açılışta loading state için)
+    const origHeader = modalEl.querySelector('.modal-header');
+    if (origHeader) origHeader.style.display = '';
+  }
+  document.querySelectorAll(".modal-backdrop").forEach(b => b.remove());
+  document.body.classList.remove("modal-open");
+  document.body.style.removeProperty("overflow");
+  document.body.style.removeProperty("padding-right");
+};
+
+// Caching logic variables
+window.__lastAracAnalizFingerprint = null;
+window.__lastAracAnalizResult = null;
+
+window.runAracGecmisiAnalizi = function() {
+  try {
+    const wv = getActiveTramerWebview();
+    if (!wv) {
+      showNotification("Aktif Tramer sekmesi bulunamadı.", "error");
+      return;
+    }
+
+    wv.executeJavaScript(`(function() {
+      var table = document.querySelector('#policeModel, table[name="policeModels"]');
+      if (!table) return null;
+      var rows = table.querySelectorAll('tbody tr');
+      if (rows.length === 0) return null;
+      var firstPol = '';
+      var lastPol = '';
+      try {
+        var firstRowCells = rows[0].querySelectorAll('td');
+        if (firstRowCells.length > 2) firstPol = firstRowCells[2].textContent.trim();
+        var lastRowCells = rows[rows.length - 1].querySelectorAll('td');
+        if (lastRowCells.length > 2) lastPol = lastRowCells[2].textContent.trim();
+      } catch(e) {}
+      return rows.length + '-' + firstPol + '-' + lastPol;
+    })()`).then(fingerprint => {
+      // Eğer parmak izi eşleşiyorsa ve sonuçlar varsa analiz yapmadan doğrudan aç!
+      if (fingerprint && window.__lastAracAnalizFingerprint === fingerprint && window.__lastAracAnalizResult) {
+        showNotification("📊 Kayıtlı analiz raporu yüklendi.", "success");
+        const reportData = processVehicleHistoryAnalysis(window.__lastAracAnalizResult);
+        renderAracAnalizReport(reportData);
+
+        const modalEl = document.getElementById("aracGecmisiAnalizModal");
+        if (modalEl) {
+          const loadingEl = document.getElementById("arac-analiz-loading");
+          if (loadingEl) loadingEl.style.display = "none";
+          const contentEl = document.getElementById("arac-analiz-content");
+          if (contentEl) contentEl.style.display = "block";
+          try {
+            if (window.bootstrap && bootstrap.Modal) {
+              const bsModal = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+              bsModal.show();
+            } else {
+              modalEl.classList.add("show");
+              modalEl.style.display = "block";
+            }
+          } catch(mErr) {
+            modalEl.classList.add("show");
+            modalEl.style.display = "block";
+          }
+        }
+        return;
+      }
+
+      // Parmak izi farklı veya cache yoksa analizi başlat
+      window.__lastAracAnalizFingerprint = fingerprint;
+      showNotification("🔍 Araç geçmişi analizi başlatıldı. Satırlar tek tek inceleniyor...", "info");
+      wv.send('request-vehicle-history-analysis');
+    }).catch(err => {
+      // executeJavaScript hatası olursa fallback olarak doğrudan sorgula
+      showNotification("🔍 Araç geçmişi analizi başlatıldı. Satırlar tek tek inceleniyor...", "info");
+      wv.send('request-vehicle-history-analysis');
+    });
+
+  } catch (err) {
+    console.error("runAracGecmisiAnalizi error:", err);
+    document.getElementById("arac-analiz-loading").style.display = "none";
+    document.getElementById("arac-analiz-content").style.display = "block";
+    document.getElementById("arac-analiz-kpi-cards").innerHTML = `
+      <div class="col-12">
+        <div class="alert alert-danger py-3 text-center fw-bold">Analiz esnasında hata oluştu: ${err.message}</div>
+      </div>
+    `;
+  }
+};
+
+// PDF Yazdırma — jsPDF + html2canvas ile dinamik sayfa boyutlu PDF oluşturma
+window.printAracAnalizReport = async function() {
+  const modalEl = document.getElementById('aracGecmisiAnalizModal');
+  if (!modalEl) return;
+
+  // jsPDF ve html2canvas'ı node_modules'dan yükle
+  let jsPDF, html2canvas;
+  try {
+    jsPDF = require('jspdf').jsPDF;
+    html2canvas = require('html2canvas');
+  } catch(e) {
+    showNotification('PDF kütüphanesi yüklenemedi: ' + e.message, 'error');
+    return;
+  }
+
+  showNotification('PDF oluşturuluyor, lütfen bekleyin...', 'info');
+
+  try {
+    // A4 genişliği (pt cinsinden) — yükseklik her kart için dinamik belirlenecek
+    const PAGE_WIDTH_PT = 595.28; // A4 genişliği nokta (pt) cinsinden
+    const PX_TO_PT = 0.75; // 1px = 0.75pt (96dpi → 72dpi)
+    const MARGIN_PX = 24;  // Her kart için sol/sağ kenar boşluğu (px)
+
+    // Önce KPI Özet bölümünü bul (kart üstündeki başlık + KPI kartları)
+    const headerSection = modalEl.querySelector('.modal-header');
+    const kpiSection = modalEl.querySelector('#arac-analiz-kpi-cards');
+    // Sahip kartları
+    const ownerCards = modalEl.querySelectorAll('#arac-analiz-timeline .card');
+
+    if (ownerCards.length === 0) {
+      showNotification('Raporda gösterilecek sahip bulunamadı.', 'warning');
+      return;
+    }
+
+    // Kart genişliğini piksel cinsinden ölç (kenar boşlukları dahil)
+    const containerWidth = ownerCards[0].closest('#arac-analiz-timeline')?.offsetWidth
+                        || modalEl.querySelector('.modal-body')?.offsetWidth
+                        || 900;
+    const renderWidth = containerWidth - MARGIN_PX * 2;
+
+    // Ölçek: renderWidth px → PAGE_WIDTH_PT pt
+    const scale = PAGE_WIDTH_PT / (renderWidth * PX_TO_PT);
+
+    // --- Tüm sayfaları topla ---
+    // Sayfa 1: Başlık + KPI bölümü (varsa)
+    const sections = [];
+
+    // KPI + header bölümünü birleştirip tek bir wrapper div'de render edeceğiz
+    const summaryWrapper = document.createElement('div');
+    summaryWrapper.style.cssText = `
+      background: #ffffff;
+      color: #212529;
+      padding: ${MARGIN_PX}px;
+      width: ${containerWidth}px;
+      font-family: inherit;
+      box-sizing: border-box;
+    `;
+    if (headerSection) summaryWrapper.appendChild(headerSection.cloneNode(true));
+    if (kpiSection) {
+      const kpiClone = kpiSection.cloneNode(true);
+      kpiClone.style.marginTop = '16px';
+      summaryWrapper.appendChild(kpiClone);
+    }
+    document.body.appendChild(summaryWrapper);
+    sections.push({ el: summaryWrapper, isTemp: true });
+
+    // Her sahip kartı için ayrı bir section ekle
+    ownerCards.forEach(card => {
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = `
+        background: #ffffff;
+        color: #212529;
+        padding: ${MARGIN_PX}px;
+        width: ${containerWidth}px;
+        font-family: inherit;
+        box-sizing: border-box;
+      `;
+      wrapper.appendChild(card.cloneNode(true));
+      document.body.appendChild(wrapper);
+      sections.push({ el: wrapper, isTemp: true });
+    });
+
+    // --- jsPDF belgesi başlat (ilk sayfa boyutu sonra override edilecek) ---
+    let pdf = null;
+
+    for (let i = 0; i < sections.length; i++) {
+      const { el } = sections[i];
+
+      // html2canvas ile render et
+      const canvas = await html2canvas(el, {
+        scale: 2,           // Retina kalitesi için 2x render
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: containerWidth,
+        windowWidth: containerWidth + 200
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.92);
+      const canvasWidthPx  = canvas.width;
+      const canvasHeightPx = canvas.height;
+
+      // Sayfa boyutunu bu canvas'ın en-boy oranına göre belirle
+      const pageWidthPt  = PAGE_WIDTH_PT;
+      const pageHeightPt = (canvasHeightPx / canvasWidthPx) * pageWidthPt;
+
+      if (!pdf) {
+        // İlk sayfada PDF'i başlat
+        pdf = new jsPDF({
+          orientation: pageHeightPt > pageWidthPt ? 'portrait' : 'landscape',
+          unit: 'pt',
+          format: [pageWidthPt, pageHeightPt]
+        });
+      } else {
+        // Sonraki sayfalar için yeni sayfa boyutu ekle
+        pdf.addPage([pageWidthPt, pageHeightPt]);
+      }
+
+      // Canvas görüntüsünü tam sayfaya yerleştir
+      pdf.addImage(imgData, 'JPEG', 0, 0, pageWidthPt, pageHeightPt);
+    }
+
+    // Geçici DOM elemanlarını temizle
+    sections.forEach(({ el, isTemp }) => {
+      if (isTemp && el.parentNode) el.parentNode.removeChild(el);
+    });
+
+    if (!pdf) {
+      showNotification('PDF oluşturulamadı.', 'error');
+      return;
+    }
+
+    // PDF'i Uint8Array olarak al ve IPC üzerinden kaydet
+    const pdfBytes = pdf.output('arraybuffer');
+    const uint8 = new Uint8Array(pdfBytes);
+
+    const { ipcRenderer } = require('electron');
+    const res = await ipcRenderer.invoke('save-pdf-buffer', Array.from(uint8));
+
+    if (res.success) {
+      showNotification('Rapor başarıyla PDF olarak kaydedildi.', 'success');
+    } else if (res.error && res.error !== 'canceled') {
+      showNotification('PDF kaydedilirken hata: ' + res.error, 'error');
+    }
+
+  } catch(err) {
+    // Hata durumunda geçici DOM elemanlarını temizlemeye çalış
+    document.querySelectorAll('body > div[style*="background: #ffffff"]').forEach(el => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    showNotification('PDF oluşturma hatası: ' + err.message, 'error');
+    console.error('PDF oluşturma hatası:', err);
+  }
+};
+
+
+
 

@@ -278,7 +278,7 @@ body {
 }
 
 /* ---- ADA PBS MÜTABAKAT LAYOUT ---- */
-#ada-pbs-page, #ank-group-potus-page {
+#ada-pbs-page, #ank-group-potus-page, #win-group-request-page {
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -1083,7 +1083,6 @@ html[data-bs-theme="dark"] .ada-pbs-webview-col webview {
 /* ---- SETTINGS PAGE SCROLL SUPPORT ---- */
 #tramer-settings-view,
 #user-settings-page,
-#win-group-request-page,
 #pdf-merge-page,
 #user-management-page,
 #about-page,
