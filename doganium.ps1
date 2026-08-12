@@ -144,15 +144,27 @@ function Get-ByInstance([int]$instance) {
     return ""
 }
 
-# --- 4. Primary instance set (shifted by +1 from AutoIt Z-order) ---
-$instances = @(29, 30, 27, 28, 18, 20, 24, 26, 21, 36, 25, 22, 19, 35, 34, 10, 46, 39, 50, 43)
+# --- 4. Dynamic instance set selection based on control count (<= 40 vs > 40) ---
+# CRITICAL / DO NOT REMOVE:
+# EDIT kontrol sayısına göre sekme durumunu tespit et (<= 40 vs > 40)
+# "Kasko Teminat Bilgileri" sekmesine tıklanmamışsa EDIT sayısı <= 40, tıklanmışsa > 40 olur.
 
-$tc = Get-ByInstance $instances[0]
-
-# Fallback: short TC => use alternate instance set (WinForms logic)
-if ($tc.Length -gt 0 -and $tc.Length -lt 10) {
-    $instances = @(28, 29, 27, 30, 18, 20, 24, 26, 21, 36, 25, 22, 19, 35, 34, 10, 46, 39, 50, 43)
+if ($controls.Count -le 40) {
+    # Sekmeye basılmadığı durum (<= 40 kontrol)
+    $instances = @(18, 19, 16, 17, 7, 9, 13, 15, 10, 25, 14, 11, 8, 24, 23, 10, 35, 28, 39, 32)
     $tc = Get-ByInstance $instances[0]
+    if ($tc.Length -gt 0 -and $tc.Length -lt 10) {
+        $instances = @(17, 18, 16, 19, 7, 9, 13, 15, 10, 25, 14, 11, 8, 24, 23, 10, 35, 28, 39, 32)
+        $tc = Get-ByInstance $instances[0]
+    }
+} else {
+    # Sekmeye basıldığı durum (> 40 kontrol)
+    $instances = @(29, 30, 27, 28, 18, 20, 24, 26, 21, 36, 25, 22, 19, 35, 34, 10, 46, 39, 50, 43)
+    $tc = Get-ByInstance $instances[0]
+    if ($tc.Length -gt 0 -and $tc.Length -lt 10) {
+        $instances = @(28, 29, 27, 30, 18, 20, 24, 26, 21, 36, 25, 22, 19, 35, 34, 10, 46, 39, 50, 43)
+        $tc = Get-ByInstance $instances[0]
+    }
 }
 
 # --- 5. Read all fields ---
@@ -170,6 +182,37 @@ $sasiNo        = Get-ByInstance $instances[11]
 $yakitTip      = Get-ByInstance $instances[12]
 $ilIlce        = Get-ByInstance $instances[13]
 $adresKodu     = Get-ByInstance $instances[14]
+
+# --- 5.1. Smart Regex Fallback (Kasko butonuna basılsın ya da basılmasın %100 yakalama) ---
+$allTexts = @()
+foreach ($ctrl in $controls) {
+    $t = [Win32Helper]::GetText($ctrl)
+    if ($t) { $allTexts += $t.Trim() }
+}
+
+# TC Kimlik / Vergi No (10-11 hane rakam)
+if (-not ($tc -match '^\d{10,11}$')) {
+    $foundTc = $allTexts | Where-Object { $_ -match '^\d{10,11}$' } | Select-Object -First 1
+    if ($foundTc) { $tc = $foundTc }
+}
+
+# Plaka (ör: 34ABC123 veya 34 AB 123)
+if (-not ($plaka -match '^(0[1-9]|[1-7][0-9]|8[01])\s*[A-Za-z]{1,3}\s*\d{2,4}$')) {
+    $foundPlaka = $allTexts | Where-Object { $_ -match '^(0[1-9]|[1-7][0-9]|8[01])\s*[A-Za-z]{1,3}\s*\d{2,4}$' } | Select-Object -First 1
+    if ($foundPlaka) { $plaka = $foundPlaka }
+}
+
+# Ruhsat Seri/No (ör: AB123456 veya AA123456)
+if (-not ($belgeNo -match '^[A-Za-z]{2}\s*\d{6}$')) {
+    $foundBelge = $allTexts | Where-Object { $_ -match '^[A-Za-z]{2}\s*\d{6}$' } | Select-Object -First 1
+    if ($foundBelge) { $belgeNo = $foundBelge }
+}
+
+# Şasi No (17 karakter alfanümerik VIN)
+if (-not ($sasiNo -match '^[A-HJ-NPR-Z0-9]{17}$')) {
+    $foundSasi = $allTexts | Where-Object { $_ -match '^[A-HJ-NPR-Z0-9]{17}$' } | Select-Object -First 1
+    if ($foundSasi) { $sasiNo = $foundSasi }
+}
 
 # --- 6. Return JSON ---
 $result = [ordered]@{

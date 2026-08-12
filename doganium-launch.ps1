@@ -9,6 +9,119 @@ param(
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# Helper function to find and register AutoItX3 DLL if COM object registration is missing
+function Register-AutoIt {
+    try {
+        $test = New-Object -ComObject "AutoItX3.Control"
+        if ($test) { return $true }
+    } catch {}
+
+    $dllPath = $null
+    $folders = @(
+        (Join-Path $PSScriptRoot "..\autoit"),
+        (Join-Path $PSScriptRoot "assets\autoit"),
+        (Join-Path $PSScriptRoot "extraResources\autoit"),
+        (Join-Path $PSScriptRoot "..\extraResources\autoit")
+    )
+    
+    $is64 = [IntPtr]::Size -eq 8
+    foreach ($folder in $folders) {
+        $dll = if ($is64) {
+            Join-Path $folder "AutoItX3_x64.dll"
+        } else {
+            Join-Path $folder "AutoItX3.dll"
+        }
+        if (Test-Path $dll) {
+            $dllPath = (Resolve-Path $dll).Path
+            break
+        }
+    }
+
+    if ($dllPath) {
+        try {
+            $clsid = "{1A671297-FA74-4422-80FA-6C5D8CE4DE04}"
+            $progId = "AutoItX3.Control"
+            $progIdVer = "AutoItX3.Control.1"
+
+            # Helper to create key and set default value
+            function Set-RegKey {
+                param([string]$path, [string]$value)
+                if (-not (Test-Path $path)) {
+                    $null = New-Item -Path $path -Force
+                }
+                if ($value -ne $null) {
+                    Set-Item -Path $path -Value $value
+                }
+            }
+
+            # 1. Register ProgID
+            Set-RegKey "HKCU:\Software\Classes\$progId" "AutoItX3 Class"
+            Set-RegKey "HKCU:\Software\Classes\$progId\CLSID" $clsid
+            Set-RegKey "HKCU:\Software\Classes\$progId\CurVer" $progIdVer
+
+            # 2. Register ProgID Versioned
+            Set-RegKey "HKCU:\Software\Classes\$progIdVer" "AutoItX3 Class"
+            Set-RegKey "HKCU:\Software\Classes\$progIdVer\CLSID" $clsid
+
+            # 3. Register CLSID
+            $clsidPath = "HKCU:\Software\Classes\CLSID\$clsid"
+            Set-RegKey $clsidPath "AutoItX3 Class"
+
+            $inprocPath = Join-Path $clsidPath "InprocServer32"
+            Set-RegKey $inprocPath $dllPath
+            $null = New-ItemProperty -Path $inprocPath -Name "ThreadingModel" -Value "Apartment" -PropertyType String -Force
+
+            Set-RegKey (Join-Path $clsidPath "ProgID") $progIdVer
+            Set-RegKey (Join-Path $clsidPath "Programmable") ""
+            Set-RegKey (Join-Path $clsidPath "TypeLib") "{F8937E53-D444-4E71-9275-35B64210CC3B}"
+            Set-RegKey (Join-Path $clsidPath "VersionIndependentProgID") $progId
+
+            # Verify per-user registration
+            $test = New-Object -ComObject "AutoItX3.Control"
+            if ($test) { return $true }
+        } catch {
+            # Fallback to system regsvr32 if per-user fails
+        }
+    }
+
+    # Fallback to system regsvr32.exe registration
+    $registeredAny = $false
+    foreach ($folder in $folders) {
+        $dll32 = Join-Path $folder "AutoItX3.dll"
+        $dll64 = Join-Path $folder "AutoItX3_x64.dll"
+        
+        $resolvedFolder = if (Test-Path $folder) { (Resolve-Path $folder).Path } else { $null }
+        if (-not $resolvedFolder) { continue }
+        
+        $registeredThisFolder = $false
+        if (Test-Path $dll32) {
+            $resolved32 = (Resolve-Path $dll32).Path
+            $process32 = Start-Process -FilePath "regsvr32.exe" -ArgumentList "/s `"$resolved32`"" -WorkingDirectory $resolvedFolder -Wait -NoNewWindow -PassThru
+            if ($process32.ExitCode -eq 0) { $registeredThisFolder = $true }
+        }
+        if (Test-Path $dll64) {
+            $resolved64 = (Resolve-Path $dll64).Path
+            $process64 = Start-Process -FilePath "regsvr32.exe" -ArgumentList "/s `"$resolved64`"" -WorkingDirectory $resolvedFolder -Wait -NoNewWindow -PassThru
+            if ($process64.ExitCode -eq 0) { $registeredThisFolder = $true }
+        }
+        
+        if ($registeredThisFolder) {
+            $registeredAny = $true
+            break
+        }
+    }
+
+    if ($registeredAny) {
+        try {
+            $test = New-Object -ComObject "AutoItX3.Control"
+            if ($test) { return $true }
+        } catch {}
+    }
+    return $false
+}
+
+$null = Register-AutoIt
+
 # Initialize AutoIt COM Control
 try {
     $autoit = New-Object -ComObject "AutoItX3.Control"
@@ -23,26 +136,40 @@ catch {
 function Is-DoganiumUpdaterActive {
     param([string]$workingDir)
     
-    # Check 1: Is there an Updater/Update process running from the Doganium directory or path?
-    $updaterProc = Get-Process | Where-Object {
-        ($_.Name -like "*Updater*" -or $_.Name -like "*Update*") -and
-        ($_.Path -like "*doganium*" -or $_.Path -like "*doğanium*" -or ($workingDir -and $_.Path -like "$workingDir*"))
+    $cleanWDir = if ($workingDir) { $workingDir.TrimEnd('\', '/') } else { $null }
+
+    # Check 1: Is there an Updater/Update process running from the Doganium directory or anywhere?
+    $updaterProcs = Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -like "*Updater*" -or $_.Name -like "*Update*" -or $_.Name -eq "Updater" -or $_.Name -eq "DoganiumUpdater"
     }
-    if ($updaterProc) { return $true }
+    if ($updaterProcs) {
+        foreach ($up in $updaterProcs) {
+            if ($up.Name -like "*AcentePlus*" -or $up.Name -like "*electron*") { continue }
+            if (-not $up.Path) { return $true }
+            $pDir = (Split-Path $up.Path -Parent).TrimEnd('\', '/')
+            if (-not $cleanWDir -or $pDir.Equals($cleanWDir, [System.StringComparison]::OrdinalIgnoreCase) -or $pDir.ToLower().Contains("doganium") -or $pDir.ToLower().Contains("doğanium")) {
+                return $true
+            }
+        }
+    }
     
-    # Check 2: Check for any window with updater titles and verify their process path/name
+    # Check 2: Check for any window with updater titles
     $updaterKeywords = @("Güncel", "Guncel", "Update", "Kurulum", "Setup", "Yükle", "Yukle")
     foreach ($keyword in $updaterKeywords) {
         $exists = $autoit.WinExists($keyword)
         if ($exists -eq 1) {
-            $pid = $autoit.WinGetProcess($keyword)
-            if ($pid -and $pid -ne 0) {
-                $p = Get-Process -Id $pid -ErrorAction SilentlyContinue
+            $pId = $autoit.WinGetProcess($keyword)
+            if ($pId -and $pId -ne 0) {
+                $p = Get-Process -Id $pId -ErrorAction SilentlyContinue
                 if ($p) {
-                    if ($p.Name -like "*doganium*" -or $p.Name -like "*doğanium*" -or $p.Path -like "*doganium*" -or $p.Path -like "*doğanium*" -or ($workingDir -and $p.Path -like "$workingDir*")) {
+                    if (-not $p.Path) { return $true }
+                    $pDir = (Split-Path $p.Path -Parent).TrimEnd('\', '/')
+                    if (-not $cleanWDir -or $pDir.Equals($cleanWDir, [System.StringComparison]::OrdinalIgnoreCase) -or $pDir.ToLower().Contains("doganium")) {
                         return $true
                     }
                 }
+            } else {
+                return $true
             }
         }
     }
@@ -50,14 +177,30 @@ function Is-DoganiumUpdaterActive {
     return $false
 }
 
-# If Doganium process is already running, kill it first to ensure a clean start
+# If Doganium process for this EXACT instance (Copy 1 vs Copy 2) is already running, kill it first to ensure a clean start
 $procName = "Doganium.FormUI"
-$proc = Get-Process -Name $procName -ErrorAction SilentlyContinue
 $workingDir = Split-Path $exePath -Parent
+$cleanWorkingDir = $workingDir.TrimEnd('\', '/')
+$isTargetCopy2 = $cleanWorkingDir.EndsWith("2")
 
-if ($proc) {
-    [Console]::Error.WriteLine("Closing existing Doganium process for clean restart...")
-    Stop-Process -Name $procName -Force -ErrorAction SilentlyContinue
+$existingProcs = Get-Process -Name $procName -ErrorAction SilentlyContinue
+if ($existingProcs) {
+    foreach ($p in $existingProcs) {
+        try {
+            if ($p.Path) {
+                $pPathLower = $p.Path.ToLower()
+                $pIsCopy2 = $pPathLower.EndsWith("2\doganium.formui.exe") -or $pPathLower.Contains("teklif2\") -or $pPathLower.Contains("doganium2\")
+                if ($isTargetCopy2 -eq $pIsCopy2) {
+                    [Console]::Error.WriteLine("Closing existing Doganium process (PID: $($p.Id)) in target directory...")
+                    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+                }
+            } else {
+                # If path property access is restricted due to permissions, stop process if only 1 instance
+                [Console]::Error.WriteLine("Closing existing Doganium process (PID: $($p.Id))...")
+                Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            }
+        } catch {}
+    }
     Start-Sleep -Seconds 1.5
 }
 
@@ -68,8 +211,9 @@ if (Is-DoganiumUpdaterActive -workingDir $workingDir) {
 }
 
 [Console]::Error.WriteLine("Starting Doganium from path: $exePath")
+$launchedProc = $null
 try {
-    Start-Process -FilePath $exePath -WorkingDirectory $workingDir -ErrorAction Stop
+    $launchedProc = Start-Process -FilePath $exePath -WorkingDirectory $workingDir -PassThru -ErrorAction Stop
 }
 catch {
     [Console]::Error.WriteLine("Failed to start process: $_")
@@ -77,39 +221,50 @@ catch {
     exit
 }
 
-# Wait for process to start
-$started = $false
+$targetPid = 0
+if ($launchedProc) { $targetPid = $launchedProc.Id }
+
+# Wait for window handle of the SPECIFIC launched process
+$hwndHex = ""
+$procName = "Doganium.FormUI"
 for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Milliseconds 500
-    $proc = Get-Process -Name $procName -ErrorAction SilentlyContinue
-    if ($proc) { $started = $true; break }
-    
+
+    if ($targetPid -gt 0) {
+        $proc = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
+        if ($proc) {
+            $proc.Refresh()
+            $handle = $proc.MainWindowHandle
+            if ($handle -and $handle -ne 0) {
+                $hwndHex = "0x" + $handle.ToString("X").PadLeft(16, "0")
+                break
+            }
+        }
+    }
+
+    # Fallback if PID lookup didn't yield handle yet
+    if ($hwndHex -eq "") {
+        $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
+        if ($procs) {
+            # Pick the most recently started process matching workingDir
+            $matchingProc = $procs | Where-Object { -not $_.Path -or $_.Path.StartsWith($workingDir, [System.StringComparison]::OrdinalIgnoreCase) } | Sort-Object StartTime -Descending | Select-Object -First 1
+            if ($matchingProc) {
+                $matchingProc.Refresh()
+                $handle = $matchingProc.MainWindowHandle
+                if ($handle -and $handle -ne 0) {
+                    $hwndHex = "0x" + $handle.ToString("X").PadLeft(16, "0")
+                    $targetPid = $matchingProc.Id
+                    break
+                }
+            }
+        }
+    }
+
     # Check if Updater started instead
     if (Is-DoganiumUpdaterActive -workingDir $workingDir) {
         Write-Output '{"success":true,"updaterRunning":true}'
         exit
     }
-}
-
-if (-not $started) {
-    Write-Output '{"success":false,"error":"FAILED_TO_START_PROCESS"}'
-    exit
-}
-
-# Wait for window handle of the process
-$hwndHex = ""
-$procName = "Doganium.FormUI"
-for ($i = 0; $i -lt 30; $i++) {
-    $proc = Get-Process -Name $procName -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($proc) {
-        $proc.Refresh()
-        $handle = $proc.MainWindowHandle
-        if ($handle -and $handle -ne 0) {
-            $hwndHex = "0x" + $handle.ToString("X").PadLeft(16, "0")
-            break
-        }
-    }
-    Start-Sleep -Milliseconds 500
 }
 
 if ($hwndHex -eq "") {
@@ -207,6 +362,56 @@ public class Win32AutomationHelper {
     [DllImport("shcore.dll")]
     public static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDC(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern uint GetPixel(IntPtr hdc, int nXPos, int nYPos);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    public static bool IsLoginScreenLoaded(IntPtr parentHwnd, IntPtr chromeHwnd) {
+        IntPtr targetHwnd = parentHwnd != IntPtr.Zero ? parentHwnd : chromeHwnd;
+        if (targetHwnd == IntPtr.Zero) return false;
+
+        RECT rect;
+        if (!GetWindowRect(targetHwnd, out rect)) return false;
+
+        int width = rect.Right - rect.Left;
+        int height = rect.Bottom - rect.Top;
+        if (width <= 100 || height <= 100) return false;
+
+        try {
+            int checkX1 = rect.Left + (int)(width * 0.65);
+            int checkY1 = rect.Top + (int)(height * 0.50);
+            int checkX2 = rect.Left + (int)(width * 0.75);
+            int checkY2 = rect.Top + (int)(height * 0.35);
+
+            if (checkX1 < 0 || checkY1 < 0) return false;
+
+            using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(2, 1)) {
+                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp)) {
+                    g.CopyFromScreen(checkX1, checkY1, 0, 0, new System.Drawing.Size(1, 1), System.Drawing.CopyPixelOperation.SourceCopy);
+                    g.CopyFromScreen(checkX2, checkY2, 1, 0, new System.Drawing.Size(1, 1), System.Drawing.CopyPixelOperation.SourceCopy);
+                }
+                System.Drawing.Color c1 = bmp.GetPixel(0, 0);
+                System.Drawing.Color c2 = bmp.GetPixel(1, 0);
+
+                // Dark blue theme in loaded login screen (R < 120, B > 40)
+                bool isDark1 = (c1.R < 120 && c1.B > 40);
+                bool isDark2 = (c2.R < 120 && c2.B > 40);
+
+                return isDark1 || isDark2;
+            }
+        } catch {
+            return false;
+        }
+    }
+
     public static float GetDpiScale(IntPtr parentHwnd, IntPtr chromeHwnd) {
         try { SetProcessDPIAware(); } catch {}
         try {
@@ -279,7 +484,29 @@ if ($chromeHwnd -eq [IntPtr]::Zero) {
     exit
 }
 
-Write-Output '{"type":"log","message":"Doğanium giriş penceresine gidiliyor..."}'
+Write-Output '{"type":"log","message":"Doğanium giriş ekranının yüklenmesi bekleniyor (renk analizi ile takip ediliyor)..."}'
+
+$isLoaded = $false
+for ($wait = 1; $wait -le 60; $wait++) {
+    if (Is-DoganiumUpdaterActive -workingDir $workingDir) {
+        Write-Output '{"success":true,"updaterRunning":true}'
+        exit
+    }
+
+    if ([Win32AutomationHelper]::IsLoginScreenLoaded($parentHwnd, $chromeHwnd)) {
+        $isLoaded = $true
+        Write-Output '{"type":"log","message":"✓ Giriş ekranı (lacivert panel) algılandı, hazır."}'
+        break
+    }
+
+    if ($wait % 4 -eq 0) {
+        Write-Output "{\`"type\`":\`"log\`",\`"message\`":\`"Ekran yükleniyor... ($([math]::Round($wait * 0.5)) sn)\`"} "
+    }
+    Start-Sleep -Milliseconds 500
+}
+
+# 400ms ek CefSharp event binding beklemesi
+Start-Sleep -Milliseconds 400
 
 # 1. Anlık Gerçek Fiziki Ekran Çözünürlüğünü ve DPI Ölçeğini Okuma
 $dpiScale = [Win32AutomationHelper]::GetDpiScale($parentHwnd, $chromeHwnd)
@@ -353,8 +580,6 @@ $clickUserY = [math]::Round($baseUserY - (($dpiScale - 1.0) * $yDpiFactor))
 $clickPassX = $basePassX
 $clickPassY = [math]::Round($basePassY - (($dpiScale - 1.0) * $yDpiFactor))
 
-
-
 # Helper function to send text safely via clipboard
 function Send-TextViaClipboard {
     param([string]$text)
@@ -410,53 +635,128 @@ function Get-FreshTOTPCode {
     }
 }
 
-# 4. Kullanıcı adı kutusuna gidip mevcut değeri oku ve eşleştir
-Write-Output '{"type":"log","message":"Kullanıcı adı kutusuna gidiliyor..."}'
-[Win32AutomationHelper]::SendBackgroundClick($chromeHwnd, $clickUserX, $clickUserY)
-Start-Sleep -Milliseconds 300
-[System.Windows.Forms.SendKeys]::SendWait("^a")
-Start-Sleep -Milliseconds 100
-[System.Windows.Forms.SendKeys]::SendWait("^c")
-Start-Sleep -Milliseconds 150
+# Helper function to perform real physical DPI-safe mouse click on input fields (from test-click.ps1 Method 3)
+function Perform-FocusClick {
+    param([IntPtr]$parentHwnd, [IntPtr]$chromeHwnd, [int]$relX, [int]$relY)
 
-$currentInBox = ""
+    $null = $autoit.WinActivate("[HANDLE:$parentHwnd]")
+    Start-Sleep -Milliseconds 200
+
+    $dpiScale = [Win32AutomationHelper]::GetDpiScale($parentHwnd, $chromeHwnd)
+    if ($dpiScale -le 0) { $dpiScale = 1.0 }
+
+    # Convert physical window origin to AutoIt logical coordinates and add relative CSS offset
+    $cRect = New-Object Win32AutomationHelper+RECT
+    if ([Win32AutomationHelper]::GetWindowRect($chromeHwnd, [ref]$cRect) -and ($cRect.Right - $cRect.Left) -gt 100) {
+        $logX = [int][math]::Round(($cRect.Left / $dpiScale) + $relX)
+        $logY = [int][math]::Round(($cRect.Top / $dpiScale) + $relY)
+    } else {
+        $pRect = New-Object Win32AutomationHelper+RECT
+        if ([Win32AutomationHelper]::GetWindowRect($parentHwnd, [ref]$pRect)) {
+            $logX = [int][math]::Round((($pRect.Left + 8) / $dpiScale) + $relX)
+            $logY = [int][math]::Round((($pRect.Top + 38) / $dpiScale) + $relY)
+        } else {
+            $logX = $relX
+            $logY = $relY
+        }
+    }
+
+    # Move mouse physically and click instantly (speed = 0)
+    $null = $autoit.MouseMove($logX, $logY, 0)
+    $null = $autoit.MouseClick("left", $logX, $logY, 1, 0)
+    Start-Sleep -Milliseconds 150
+}
+
+# 4. Sol panonun üst alanına (boşluğa) tıklayıp TAB ile doğrudan E-Posta kutusuna geçiş
+$null = $autoit.WinActivate("[HANDLE:$parentHwnd]")
+Start-Sleep -Milliseconds 300
+
+Write-Output '{"type":"log","message":"Kullanıcı adı kutusu kontrol ediliyor..."}'
+
+try { [System.Windows.Forms.Clipboard]::Clear() } catch {}
+
+# Sol panonun üst boşluğuna (300, 150) tıklayarak web tarayıcıya odak ver
+Perform-FocusClick -parentHwnd $parentHwnd -chromeHwnd $chromeHwnd -relX 300 -relY 150
+Start-Sleep -Milliseconds 200
+
+# 1. TAB ile Doğrudan E-Posta kutusuna odaklan
+[System.Windows.Forms.SendKeys]::SendWait("{TAB}")
+Start-Sleep -Milliseconds 250
+
+[System.Windows.Forms.SendKeys]::SendWait("^a")
+Start-Sleep -Milliseconds 150
+[System.Windows.Forms.SendKeys]::SendWait("^c")
+Start-Sleep -Milliseconds 200
+
+$copiedText = ""
 try {
-    $currentInBox = [System.Windows.Forms.Clipboard]::GetText().Trim()
+    $copiedText = [System.Windows.Forms.Clipboard]::GetText().Trim()
 } catch {}
 
-$needsPasswordUpdate = $false
+# 1. KONTROL: Kopyalanan metin e-posta / kullanıcı adı formatına uygun mu?
+$isValidUsernameFormat = $false
+if ($copiedText -ne "") {
+    # Yeni satır içermemeli, uzunluğu <= 80 olmalı, tek kelime veya mail formatı (@ içeren) olmalı
+    $hasNoNewlines = $copiedText -notmatch "\r|\n"
+    $isReasonableLen = $copiedText.Length -le 80
+    $isMailOrUser = ($copiedText -match "@") -or (($copiedText -split '\s+').Count -eq 1)
 
-if ($username) {
-    # Eğer kutudaki isim ile istenen kullanıcı adı uyuşmuyorsa yeni bilgileri yaz
-    if ($currentInBox.ToLower() -ne $username.Trim().ToLower()) {
-        Write-Output '{"type":"log","message":"Farklı kullanıcı seçildi, yeni bilgiler giriliyor..."}'
-        Send-TextViaClipboard -text $username
-        Start-Sleep -Milliseconds 200
-        $needsPasswordUpdate = $true
-    } else {
-        Write-Output '{"type":"log","message":"Kullanıcı adı eşleşti, kayıtlı bilgilerle devam ediliyor..."}'
+    if ($hasNoNewlines -and $isReasonableLen -and $isMailOrUser) {
+        $isValidUsernameFormat = $true
     }
 }
 
-# Eğer kullanıcı değişmişse Şifre kutusuna da gidip şifreyi güncelle
-if ($needsPasswordUpdate -and $password) {
-    Write-Output '{"type":"log","message":"Şifre kutusuna gidiliyor..."}'
-    [Win32AutomationHelper]::SendBackgroundClick($chromeHwnd, $clickPassX, $clickPassY)
-    Start-Sleep -Milliseconds 300
-    [System.Windows.Forms.SendKeys]::SendWait("^a")
-    Start-Sleep -Milliseconds 100
-    Send-TextViaClipboard -text $password
-    Start-Sleep -Milliseconds 200
+# 2. KONTROL: Eğer kopyalanan metin kullanıcı adı değil de sayfa gövdesi ise
+if ($copiedText -ne "" -and -not $isValidUsernameFormat) {
+    [Console]::Error.WriteLine("Geçersiz alan yakalandı: '$copiedText'. Güvenlik nedeniyle ESC basılıp otomasyon iptal ediliyor.")
+    Write-Output '{"type":"log","message":"⚠️ Geçersiz alan algılandı. İşlem ESC ile iptal ediliyor..."}'
+    [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+    Start-Sleep -Milliseconds 500
+    Write-Output '{"success":false,"error":"INVALID_LOGIN_FIELD_DETECTED","details":"Doğanium kullanıcı adı kutusu yerine geçersiz bir alan seçildi."}'
+    exit
 }
 
-# Giriş yapmak ve 2FA ekranına geçmek için Enter'a bas
-[System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+# 3. KONTROL: Kutudaki kullanıcı adı bizim gireceğimiz ile eşleşiyor mu?
+$needsLogin = $true
+
+if ($isValidUsernameFormat -and $username) {
+    if ($copiedText.ToLower() -eq $username.Trim().ToLower()) {
+        $logStr = '{"type":"log","message":"✓ Kullanıcı adı eşleşti (' + $username + '). Doğrudan Enter ile 2FA adımına geçiliyor..."}'
+        Write-Output $logStr
+        $needsLogin = $false
+        [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+    }
+}
+
+if ($needsLogin) {
+    Write-Output '{"type":"log","message":"Kullanıcı adı ve şifre giriliyor..."}'
+    # E-Posta kutusuna kullanıcı adını yapıştır
+    Send-TextViaClipboard -text $username
+    Start-Sleep -Milliseconds 300
+
+    # E-Posta kutusundan Şifre kutusuna geçmek için 2 kez TAB bas (aralarında 250ms bekleme ile)
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
+    Start-Sleep -Milliseconds 250
+    [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
+    Start-Sleep -Milliseconds 300
+
+    # Şifre kutusuna şifreyi yapıştır
+    Send-TextViaClipboard -text $password
+    Start-Sleep -Milliseconds 350
+
+    # Enter ile 2FA adımına geç
+    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+}
 
 # 5. 2FA Ekranına geçişi bekle, TOTP süresini kontrol et ve taze kod gir
 $totpEntered = $false
 if ($secret -or $totpCode) {
     Write-Output '{"type":"log","message":"2FA ekranı bekleniyor ve kod kontrol ediliyor..."}'
-    Start-Sleep -Seconds 3
+    Start-Sleep -Seconds 3.5
+
+    # Re-activate window before 2FA interaction
+    $null = $autoit.WinActivate("[HANDLE:$parentHwnd]")
+    Start-Sleep -Milliseconds 300
 
     # Kalan saniye kontrolü (TOTP 30 saniyelik periyotlarla değişir)
     $unixTime = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -477,20 +777,26 @@ if ($secret -or $totpCode) {
     if ($codeToUse) {
         # Chrome sol üst köşesine (5,5) tıklayıp 2 kez TAB ile doğrulama kutusuna geçiş
         [Win32AutomationHelper]::SendBackgroundClick($chromeHwnd, 5, 5)
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 350
         [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
-        Start-Sleep -Milliseconds 150
+        Start-Sleep -Milliseconds 250
         [System.Windows.Forms.SendKeys]::SendWait("{TAB}")
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 350
 
         [System.Windows.Forms.SendKeys]::SendWait("^a")
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 150
         Send-TextViaClipboard -text $codeToUse
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 300
         [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
         $totpEntered = $true
     }
 }
 
-Write-Output "{\`"success\`":true,\`"totpEntered\`":$($totpEntered.ToString().ToLower())}"
+$procObj = Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($workingDir, [System.StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+$pidNum = 0
+if ($procObj) { $pidNum = $procObj.Id }
+
+$totpVal = if ($totpEntered) { "true" } else { "false" }
+$outJson = '{"success":true,"pid":' + $pidNum + ',"totpEntered":' + $totpVal + '}'
+Write-Output $outJson
 

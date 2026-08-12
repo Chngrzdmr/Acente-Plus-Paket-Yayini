@@ -8385,6 +8385,16 @@ window.selectPotusExe = selectPotusExe;
 window.showNotification = showNotification;
 window.changeThemeColor = changeThemeColor;
 
+async function reloadAllSettingsUI() {
+  try {
+    if (typeof loadUserSettings === 'function') {
+      await loadUserSettings(false);
+    }
+  } catch (err) {
+    console.error("reloadAllSettingsUI error:", err);
+  }
+}
+
 async function exportSettingsToFile() {
   try {
     const result = await ipcRenderer.invoke('export-all-settings');
@@ -8442,11 +8452,11 @@ async function importSettingsInWizard() {
       // Update wizard buttons
       updateWizardUI();
     } else if (result && result.error && result.error !== 'Dosya seçilmedi') {
-      alert("Ayarları yükleme sırasında hata oluştu: " + result.error);
+      showNotification("Ayarları yükleme sırasında hata oluştu: " + result.error, "error");
     }
   } catch (e) {
     console.error("importSettingsInWizard error:", e);
-    alert("Hata: " + e.message);
+    showNotification("Hata: " + e.message, "error");
   }
 }
 
