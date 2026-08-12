@@ -1027,22 +1027,19 @@ async function applyTramerSimplificationToWebview(webview) {
           });
         }
 
-        // 5. Query Criteria Info Badge (Poliçe Listele yanına Mavi Sorgu Kriteri)
+        // 5. Query Criteria Info Badge (SADECE üstteki Breadcrumb "Poliçe Listele" yanına ekle)
         try {
           const queryText = sessionStorage.getItem('__ACENTE_LAST_QUERY_TEXT');
           if (queryText && queryText.trim()) {
-            const titleHeaders = document.querySelectorAll('h1, h2, h3, h4, .page-header, .panel-title, legend, .title');
-            titleHeaders.forEach(header => {
-              const hText = (header.innerText || header.textContent || '').trim();
-              if ((hText.includes('Poliçe Listele') || hText.includes('Poliçe Listesi') || hText.includes('Sorgu Sonucu')) && !header.__queryInfoAdded) {
-                header.__queryInfoAdded = true;
-                const badge = document.createElement('span');
-                badge.className = 'acente-blue-query-badge';
-                badge.style.cssText = 'color: #3391ff !important; font-weight: bold; font-size: 0.85em; margin-left: 12px; padding: 3px 10px; background: rgba(51, 145, 255, 0.12); border: 1px solid rgba(51, 145, 255, 0.3); border-radius: 6px; display: inline-block; vertical-align: middle;';
-                badge.innerHTML = '<i class="fa-solid fa-magnifying-glass me-1" style="font-size: 0.85em;"></i> [ ' + queryText + ' ]';
-                header.appendChild(badge);
-              }
-            });
+            const breadcrumbEl = document.querySelector('.breadcrumb, ul.breadcrumb, ol.breadcrumb');
+            if (breadcrumbEl && !breadcrumbEl.__queryInfoAdded) {
+              breadcrumbEl.__queryInfoAdded = true;
+              const badge = document.createElement('span');
+              badge.className = 'acente-blue-query-badge';
+              badge.style.cssText = 'color: #3391ff !important; font-weight: bold; font-size: 0.88rem; margin-left: 8px; padding: 2px 8px; background: rgba(51, 145, 255, 0.12); border: 1px solid rgba(51, 145, 255, 0.3); border-radius: 6px; display: inline-block; vertical-align: middle;';
+              badge.innerHTML = '<i class="fa-solid fa-angle-right me-1" style="opacity: 0.6;"></i> [ ' + queryText + ' ]';
+              breadcrumbEl.appendChild(badge);
+            }
           }
         } catch (qErr) {}
       }
@@ -3368,7 +3365,7 @@ function executeTramerQuery(section) {
 
                             var summaryText = (function(d) {
                                 var getVal = function(k) { return d[k] ? String(d[k]).trim() : ''; };
-                                var sasi = getVal('sasiNo') || getVal('sasiNoForSigortaliKimlik') || getVal('sasi');
+                                var sasi = getVal('sasiNo') || getVal('sasiNoForSigortaliKimlik');
                                 var plakaIl = getVal('plakaIlKodu') || getVal('plakaIlKoduForSigortaliKimlik');
                                 var plakaNo = getVal('plakaNo') || getVal('plakaNoForSigortaliKimlik');
                                 var kimlik = getVal('tarafKimlikNo') || getVal('sigortaliKimlikNoForPlaka') || getVal('sigortaliKimlikNoForSasiNo') || getVal('sigortaliKimlikNoForTku') || getVal('sigortaliKimlikNoForMotorNo') || getVal('kimlikNo');
@@ -3376,9 +3373,9 @@ function executeTramerQuery(section) {
                                 var motor = getVal('motorNo') || getVal('motorNoForSigortaliKimlik');
                                 var plakaStr = (plakaIl ? plakaIl + ' ' : '') + plakaNo;
                                 var parts = [];
-                                if (sasi) parts.push('Şasi: ' + sasi);
                                 if (plakaStr.trim()) parts.push('Plaka: ' + plakaStr.trim());
                                 if (kimlik) parts.push('TC/VKN: ' + kimlik);
+                                if (sasi && sasi.length >= 5) parts.push('Şasi: ' + sasi);
                                 if (tescil) parts.push('Tescil No: ' + tescil);
                                 if (motor) parts.push('Motor No: ' + motor);
                                 return parts.join(' - ');
