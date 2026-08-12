@@ -215,10 +215,10 @@ if (-not ($belgeNo -match '^[A-Za-z]{2}\s*\d{6}$')) {
 if ($sasiNo.Length -lt 6 -or $sasiNo -match '^\d{4}$') {
     $sasiNo = ""
 }
-# Permissive regex (Türk tescil verilerindeki O, I, Q harflerini destekler)
-if ($sasiNo -eq "" -or -not ($sasiNo -match '^[A-Z0-9-]{6,18}$')) {
+# Permissive regex (Türk tescil verilerindeki O, I, Q ve Türkçe karakterleri (ör: TOFAŞ) destekler)
+if ($sasiNo -eq "" -or -not ($sasiNo -match '^[A-Z0-9-ÇĞİÖŞÜçğiöşü]{6,18}$')) {
     $foundSasi = $allTexts | Where-Object { 
-        $_ -match '^[A-Z0-9-]{6,18}$' -and 
+        $_ -match '^[A-Z0-9-ÇĞİÖŞÜçğiöşü]{6,18}$' -and 
         $_ -notmatch '^\d{4,11}$' -and 
         $_ -notmatch '^\d{2}\.\d{2}\.\d{4}$' -and
         $_ -notmatch '^(0[1-9]|[1-7][0-9]|8[01])\s*[A-Za-z]'
