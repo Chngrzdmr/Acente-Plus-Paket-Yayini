@@ -194,16 +194,177 @@
             } catch(e){}
         });
 
-        // Track user interaction to reset tramer idle session timer
-        const reportInteraction = () => {
-            try {
-                const { ipcRenderer } = require('electron');
-                ipcRenderer.sendToHost('tramer-interaction');
-            } catch(e){}
-        };
-        window.addEventListener('mousedown', reportInteraction, true);
-        window.addEventListener('keydown', reportInteraction, true);
-        window.addEventListener('scroll', reportInteraction, true);
+        // Vehicle History Analysis listener
+        try {
+            const { ipcRenderer } = require('electron');
+            
+            function extractColorboxData() {
+                var detail = {};
+                var table = document.querySelector('#sorguAracDetayModel, table[name="sorguAracDetayModels"], #cboxLoadedContent table');
+                if (!table) return detail;
+
+                var rows = Array.from(table.querySelectorAll('tr'));
+                for (var r = 0; r < rows.length; r++) {
+                    var row = rows[r];
+                    var thElements = Array.from(row.querySelectorAll('th'));
+                    if (thElements.length > 0) {
+                        var nextDataRow = null;
+                        for (var d = r + 1; d < rows.length; d++) {
+                            if (rows[d].querySelectorAll('td').length > 0) {
+                                nextDataRow = rows[d];
+                                break;
+                            }
+                        }
+                        if (nextDataRow) {
+                            var tdElements = Array.from(nextDataRow.querySelectorAll('td'));
+                            thElements.forEach((th, idx) => {
+                                var key = th.textContent.trim().replace(/:$/, '').trim();
+                                var val = tdElements[idx] ? tdElements[idx].textContent.trim() : '';
+                                if (key) detail[key] = val;
+                            });
+                        }
+                    }
+                }
+
+                if (Object.keys(detail).length === 0) {
+                    var theadThs = Array.from(table.querySelectorAll('thead th'));
+                    var tbodyTds = Array.from(table.querySelectorAll('tbody td'));
+                    if (theadThs.length > 0 && tbodyTds.length > 0) {
+                        theadThs.forEach((th, idx) => {
+                            var key = th.textContent.trim().replace(/:$/, '').trim();
+                            var val = tbodyTds[idx] ? tbodyTds[idx].textContent.trim() : '';
+                            if (key) detail[key] = val;
+                        });
+                    }
+                }
+
+                if (Object.keys(detail).length === 0) {
+                    var tds = Array.from(table.querySelectorAll('td'));
+                    for (var i = 0; i < tds.length; i += 2) {
+                        var key = tds[i] ? tds[i].textContent.trim().replace(/:$/, '').trim() : '';
+                        var val = tds[i+1] ? tds[i+1].textContent.trim() : '';
+                        if (key && val && key.length < 50) {
+                            detail[key] = val;
+                        }
+                    }
+                }
+
+                return detail;
+            }
+
+            function waitForColorboxContent(timeoutMs) {
+                return new Promise((resolve) => {
+                    var start = Date.now();
+                    var timer = setInterval(() => {
+                        var cbox = document.getElementById('cboxLoadedContent') || document.querySelector('.colorbox') || document.getElementById('colorbox');
+                        if (cbox) {
+                            var table = cbox.querySelector('table');
+                            if (table) {
+                                var dataDetail = extractColorboxData();
+                                if (dataDetail['Şasi No'] || dataDetail['Motor No'] || Object.keys(dataDetail).length > 2) {
+                                    clearInterval(timer);
+                                    resolve(dataDetail);
+                                    return;
+                                }
+                            }
+                        }
+
+                        if (Date.now() - start > timeoutMs) {
+                            clearInterval(timer);
+                            resolve({});
+                        }
+                    }, 100);
+                });
+            }
+
+            ipcRenderer.on('request-vehicle-history-analysis', async () => {
+                try {
+                    var table = document.querySelector('#policeModel, table[name="policeModels"], .ajaxTable table, #command table, table');
+                    if (!table) {
+                        ipcRenderer.sendToHost('vehicle-history-analysis-debug', { found: false, maxRows: 0, allTableCount: document.querySelectorAll('table').length });
+                        ipcRenderer.sendToHost('vehicle-history-analysis-response', []);
+                        return;
+                    }
+                    var rows = Array.from(table.querySelectorAll('tbody tr')).filter(tr => {
+                        return tr.querySelectorAll('td').length > 0;
+                    });
+                    if (rows.length === 0) {
+                        ipcRenderer.sendToHost('vehicle-history-analysis-debug', { found: false, maxRows: 0, allTableCount: 1 });
+                        ipcRenderer.sendToHost('vehicle-history-analysis-response', []);
+                        return;
+                    }
+
+                    ipcRenderer.sendToHost('vehicle-history-analysis-debug', { found: true, maxRows: rows.length, allTableCount: document.querySelectorAll('table').length });
+
+                    var results = [];
+                    var total = rows.length;
+
+                    for (var i = total - 1; i >= 0; i--) {
+                        var row = rows[i];
+                        var cells = row.querySelectorAll('td');
+                        if (cells.length === 0) continue;
+
+                        var currentProgress = total - i;
+                        ipcRenderer.sendToHost('vehicle-history-analysis-progress', { current: currentProgress, total: total });
+
+                        var detailsLink = row.querySelector('a[href*="aracDetay"], a[title*="Araç"], a[href*="aracGörüntüle"], a[title*="Detay"], a[title*="Görüntüle"]');
+                        if (detailsLink) {
+                            detailsLink.click();
+                        } else {
+                            row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+                        }
+
+                        var detailData = await waitForColorboxContent(8000);
+
+                        var rowCells = {};
+                        try {
+                            var rawAll = Array.from(cells).map(c => (c.innerText || c.textContent || '').trim());
+                            rowCells.sirket = rawAll[0] || '';
+                            rowCells.policeNo = rawAll[2] || '';
+                            rowCells.yenilemeNo = rawAll[3] || '';
+                            rowCells.urun = rawAll[4] || '';
+                            rowCells.zeyilTuru = rawAll[7] || '';
+                            rowCells.tanzim = rawAll[9] || '';
+                            rowCells.policeBaslama = rawAll[10] || '';
+                            rowCells.policeBitis = rawAll[11] || '';
+                            rowCells.zeyilBaslama = rawAll[13] || '';
+                            rowCells.hasar = rawAll[14] || '';
+                            rowCells.rawAll = rawAll;
+                        } catch(e) {}
+
+                        ipcRenderer.sendToHost('vehicle-history-analysis-debug', {
+                            phase: 'detail',
+                            rowIdx: i,
+                            konuAdi: detailData['Konu Adı'] || detailData['Ürün'] || rowCells.urun || '',
+                            kimlikNo: detailData['Sigortalı Kimlik No'] || '',
+                            adSoyad: detailData['Ad Soyad'] || detailData['Müşteri Adı'] || '',
+                            plaka: (detailData['Plaka İl Kodu'] || '') + ' ' + (detailData['Plaka No'] || ''),
+                            marka: detailData['Araç Markası'] || '',
+                            detail: detailData,
+                            rowCells: rowCells
+                        });
+
+                        results.push({
+                            rowIndex: i,
+                            rowCells: rowCells,
+                            detail: detailData
+                        });
+
+                        var closeBtn = document.querySelector('#cboxClose, .cboxClose');
+                        if (closeBtn) closeBtn.click();
+                        
+                        await new Promise(r => setTimeout(r, 600));
+                    }
+
+                    results.sort((a, b) => b.rowIndex - a.rowIndex);
+                    ipcRenderer.sendToHost('vehicle-history-analysis-response', results);
+
+                } catch(err) {
+                    console.error('Analysis error:', err);
+                    ipcRenderer.sendToHost('vehicle-history-analysis-response', []);
+                }
+            });
+        } catch(e) { console.error('History analysis init error:', e); }
 
     } catch(e) { console.error('webview-preload error', e); }
 })();
