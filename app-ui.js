@@ -10469,6 +10469,13 @@ function processVehicleHistoryAnalysis(rawList) {
       konuAdi = urunUpper;
     }
 
+    // Ürün isimlerini sadeleştir: TRAFİK SİGORTASI veya KASKO TÜRLERİ yerine sadece TRAFİK veya KASKO yap
+    if (konuAdi.includes('TRAFİK') || konuAdi.includes('TRAFIK')) {
+      konuAdi = 'TRAFİK';
+    } else if (konuAdi.includes('KASKO')) {
+      konuAdi = 'KASKO';
+    }
+
     const dtBaslama  = parseTurkishDate(policeBaslama) || parseTurkishDate(zeyilTanzim);
     const dtBitis    = parseTurkishDate(policeBitis);
 
@@ -11069,7 +11076,7 @@ function renderAracAnalizReport(data) {
                     <tr>
                       <td class="ps-3 fw-bold text-muted">${pIdx + 1}</td>
                       <td><span class="badge bg-primary">${p.konuAdi || 'TRAFİK'}</span></td>
-                      <td class="fw-semibold">${p.zeyilBaslama}</td>
+                      <td class="fw-semibold">${p.zeyilBaslama || p.policeBaslama || ''}</td>
                       <td class="fw-semibold">${p.policeBitis}</td>
                       <td>${p.zeyilTuru}</td>
                       <td>${p.sirket}</td>
@@ -11146,7 +11153,7 @@ function renderAracAnalizReport(data) {
                         <tr>
                           <td class="ps-3 fw-bold text-muted">${pIdx + 1}</td>
                           <td><span class="badge bg-info">${p.konuAdi || 'KASKO'}</span></td>
-                          <td class="fw-semibold">${p.zeyilBaslama}</td>
+                          <td class="fw-semibold">${p.zeyilBaslama || p.policeBaslama || ''}</td>
                           <td class="fw-semibold">${p.policeBitis}</td>
                           <td>${p.zeyilTuru}</td>
                           <td>${p.sirket}</td>
@@ -11205,7 +11212,7 @@ function renderAracAnalizReport(data) {
                       <tr>
                         <td class="ps-3 fw-bold text-muted">${pIdx + 1}</td>
                         <td><span class="badge bg-secondary">${p.konuAdi || 'DİĞER'}</span></td>
-                        <td class="fw-semibold">${p.zeyilBaslama}</td>
+                        <td class="fw-semibold">${p.zeyilBaslama || p.policeBaslama || ''}</td>
                         <td class="fw-semibold">${p.policeBitis}</td>
                         <td>${p.zeyilTuru}</td>
                         <td>${p.sirket}</td>
