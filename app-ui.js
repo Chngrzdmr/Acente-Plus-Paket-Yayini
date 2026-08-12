@@ -857,6 +857,13 @@ async function applyTramerSimplificationToWebview(webview) {
       function runSimplification() {
         if (!document || !document.body) return;
 
+        // Clear last query text when back on search input page (sorgu.sbm)
+        try {
+          if (window.location.href.includes('sorgu.sbm')) {
+            sessionStorage.removeItem('__ACENTE_LAST_QUERY_TEXT');
+          }
+        } catch (e) {}
+
         // 1. Text Simplification (Product names -> TRAFİK, İ.M.M., KASKO, etc.)
         if (currentConfig.enableSimplification && currentConfig.rules && currentConfig.rules.length > 0) {
           const tables = document.querySelectorAll('table');
