@@ -151,10 +151,11 @@ function Get-ByInstance([int]$instance) {
 
 if ($controls.Count -le 40) {
     # Sekmeye basılmadığı durum (<= 40 kontrol)
-    $instances = @(18, 19, 16, 17, 7, 9, 13, 15, 10, 25, 14, 11, 8, 24, 23, 10, 35, 28, 39, 32)
+    # Kullanıcı tespiti: Kasko sekmesine basılmadığında Şasi No = INSTANCE 7, Araç Yılı = INSTANCE 8, Motor No = INSTANCE 6
+    $instances = @(18, 19, 16, 17, 11, 9, 10, 8, 12, 14, 6, 7, 13, 24, 23, 10, 35, 28, 39, 32)
     $tc = Get-ByInstance $instances[0]
     if ($tc.Length -gt 0 -and $tc.Length -lt 10) {
-        $instances = @(17, 18, 16, 19, 7, 9, 13, 15, 10, 25, 14, 11, 8, 24, 23, 10, 35, 28, 39, 32)
+        $instances = @(17, 18, 16, 19, 11, 9, 10, 8, 12, 14, 6, 7, 13, 24, 23, 10, 35, 28, 39, 32)
         $tc = Get-ByInstance $instances[0]
     }
 } else {
@@ -208,9 +209,17 @@ if (-not ($belgeNo -match '^[A-Za-z]{2}\s*\d{6}$')) {
     if ($foundBelge) { $belgeNo = $foundBelge }
 }
 
-# Şasi No (17 karakter alfanümerik VIN)
-if (-not ($sasiNo -match '^[A-HJ-NPR-Z0-9]{17}$')) {
-    $foundSasi = $allTexts | Where-Object { $_ -match '^[A-HJ-NPR-Z0-9]{17}$' } | Select-Object -First 1
+# Şasi No Doğrulama ve Akıllı Tarama (4 haneli yıl veya geçersiz verileri temizle)
+if ($sasiNo.Length -lt 6 -or $sasiNo -match '^\d{4}$') {
+    $sasiNo = ""
+}
+if ($sasiNo -eq "" -or -not ($sasiNo -match '^[A-HJ-NPR-Z0-9]{7,17}$')) {
+    $foundSasi = $allTexts | Where-Object { 
+        $_ -match '^[A-HJ-NPR-Z0-9]{7,17}$' -and 
+        $_ -notmatch '^\d{4,11}$' -and 
+        $_ -notmatch '^\d{2}\.\d{2}\.\d{4}$' -and
+        $_ -notmatch '^(0[1-9]|[1-7][0-9]|8[01])\s*[A-Za-z]'
+    } | Select-Object -First 1
     if ($foundSasi) { $sasiNo = $foundSasi }
 }
 
