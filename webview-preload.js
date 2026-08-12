@@ -307,12 +307,15 @@
                         var currentProgress = total - i;
                         ipcRenderer.sendToHost('vehicle-history-analysis-progress', { current: currentProgress, total: total });
 
-                        var detailsLink = row.querySelector('a[href*="aracDetay"], a[title*="Araç"], a[href*="aracGörüntüle"], a[title*="Detay"], a[title*="Görüntüle"]');
-                        if (detailsLink) {
-                            detailsLink.click();
-                        } else {
-                            row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-                        }
+                        // Satırı güvenli koordinat hesabı için ekranın merkezine kaydır
+                        row.scrollIntoView({ block: 'center', inline: 'nearest' });
+                        await new Promise(r => setTimeout(r, 150));
+
+                        // Satırın görünür koordinatlarını hesapla ve host renderer'a gerçek çift tıklama simülasyonu gönder
+                        var rect = row.getBoundingClientRect();
+                        var x = rect.left + (rect.width / 2);
+                        var y = rect.top + (rect.height / 2);
+                        ipcRenderer.sendToHost('vehicle-history-simulate-dblclick', { x: x, y: y });
 
                         var detailData = await waitForColorboxContent(8000);
 
