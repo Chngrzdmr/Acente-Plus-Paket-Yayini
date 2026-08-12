@@ -151,12 +151,12 @@ function Get-ByInstance([int]$instance) {
 
 if ($controls.Count -le 40) {
     # Sekmeye basılmadığı durum (<= 40 kontrol)
-    # Görsel yerleşim tespiti:
-    # tc: 18, plaka: 19, belgeNo: 16, dogumT: 13, model (Tip Kodu): 9, aracYil (Model Yılı): 11, tescilT: 6, motorNo: 10, sasiNo: 7
-    $instances = @(18, 19, 16, 13, 15, 14, 9, 11, 6, 25, 10, 7, 8, 24, 23, 10, 35, 28, 39, 32)
+    # Canlı sistemden doğrulanmış INSTANCE haritası:
+    # tc: 14, plaka: 15, belgeNo: 12, dogumT: 13, kullanimCinsi (Araç Cinsi): 3, marka: 5, model: 9, aracYil (Model Yılı): 11, tescilT: 6, adSoyad: 21, motorNo: 10, sasiNo: 7, yakitTip: 4, ilIlce: 20
+    $instances = @(14, 15, 12, 13, 3, 5, 9, 11, 6, 21, 10, 7, 4, 20, 23, 10, 35, 28, 39, 32)
     $tc = Get-ByInstance $instances[0]
     if ($tc.Length -gt 0 -and $tc.Length -lt 10) {
-        $instances = @(17, 18, 16, 13, 15, 14, 9, 11, 6, 25, 10, 7, 8, 24, 23, 10, 35, 28, 39, 32)
+        $instances = @(13, 14, 12, 12, 3, 5, 9, 11, 6, 21, 10, 7, 4, 20, 23, 10, 35, 28, 39, 32)
         $tc = Get-ByInstance $instances[0]
     }
 } else {
