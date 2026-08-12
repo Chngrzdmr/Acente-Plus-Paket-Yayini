@@ -914,17 +914,51 @@ async function applyTramerSimplificationToWebview(webview) {
 
           const allRows = table.querySelectorAll('tr');
           allRows.forEach(row => {
-            // Secure double-click event on row so double-clicking anywhere triggers detail view
+            // 1. Secure double-click event on row so double-clicking anywhere triggers Araç Bilgileri / Details
             if (!row.__tramerDblClickSecured) {
               row.__tramerDblClickSecured = true;
               row.addEventListener('dblclick', function(e) {
+                // First look for Araç Bilgileri / Araç Görüntüle link (even if column is hidden)
+                const aracLink = row.querySelector('a[href*="aracDetay"], a[title*="Araç"], a[href*="aracGörüntüle"]');
+                if (aracLink) {
+                  aracLink.click();
+                  return;
+                }
+                // Fallback to Poliçe Görüntüle / Detay link
+                const viewLink = row.querySelector('a[href*="police/detay"], a.act-link, a.js-link--view');
+                if (viewLink) {
+                  viewLink.click();
+                  return;
+                }
                 if (typeof row.ondblclick === 'function') {
                   row.ondblclick(e);
                 }
               }, true);
             }
 
+            // 2. Single-click text auto-selection for Acente No, Poliçe No, etc.
             const cells = row.children;
+            for (let c = 0; c < cells.length; c++) {
+              const cell = cells[c];
+              if (cell && !cell.__clickSelectAttached) {
+                cell.__clickSelectAttached = true;
+                cell.setAttribute('data-click-select-attached', 'true');
+                cell.addEventListener('click', function(e) {
+                  // Skip selection if clicking directly on a button or link
+                  if (e.target.tagName === 'A' || e.target.tagName === 'BUTTON' || e.target.closest('a') || e.target.closest('button')) {
+                    return;
+                  }
+                  try {
+                    const selection = window.getSelection();
+                    const range = document.createRange();
+                    range.selectNodeContents(cell);
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                  } catch (selErr) {}
+                });
+              }
+            }
+
             indicesToHide.forEach(idx => {
               if (cells[idx]) {
                 const cell = cells[idx];
