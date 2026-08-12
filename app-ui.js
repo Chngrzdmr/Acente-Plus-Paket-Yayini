@@ -1027,18 +1027,49 @@ async function applyTramerSimplificationToWebview(webview) {
           });
         }
 
-        // 5. Query Criteria Info Badge (SADECE üstteki Breadcrumb "Poliçe Listele" yanına ekle)
+        // 5. Query Criteria Info Badge (Poliçe Listele yanına Mavi Sorgu Kriteri)
         try {
           const queryText = sessionStorage.getItem('__ACENTE_LAST_QUERY_TEXT');
           if (queryText && queryText.trim()) {
-            const breadcrumbEl = document.querySelector('.breadcrumb, ul.breadcrumb, ol.breadcrumb');
-            if (breadcrumbEl && !breadcrumbEl.__queryInfoAdded) {
-              breadcrumbEl.__queryInfoAdded = true;
+            // 1. Try to find the breadcrumb element first (by class or text content match)
+            let targetEl = document.querySelector('.breadcrumb, ul.breadcrumb, ol.breadcrumb, .breadcrumbs, .page-breadcrumb');
+            let isBreadcrumb = true;
+            if (!targetEl) {
+              const allDivs = document.querySelectorAll('ul, ol, div');
+              for (let i = 0; i < allDivs.length; i++) {
+                const el = allDivs[i];
+                if (el.children.length >= 1 && el.innerText && el.innerText.includes('Ortak Veri Modeli') && el.innerText.includes('Poliçe Listele') && el.innerText.length < 150) {
+                  targetEl = el;
+                  break;
+                }
+              }
+            }
+            // 2. If breadcrumb is still not found, fallback to the main page heading (only first matching header to avoid duplicates)
+            if (!targetEl) {
+              const titleHeaders = document.querySelectorAll('h1, h2, h3, .page-header, .title');
+              for (let i = 0; i < titleHeaders.length; i++) {
+                const header = titleHeaders[i];
+                const hText = (header.innerText || header.textContent || '').trim();
+                if (hText.includes('Poliçe Listele') || hText.includes('Poliçe Listesi') || hText.includes('Sorgu Sonucu')) {
+                  targetEl = header;
+                  isBreadcrumb = false;
+                  break;
+                }
+              }
+            }
+
+            if (targetEl && !targetEl.__queryInfoAdded) {
+              targetEl.__queryInfoAdded = true;
               const badge = document.createElement('span');
               badge.className = 'acente-blue-query-badge';
-              badge.style.cssText = 'color: #3391ff !important; font-weight: bold; font-size: 0.88rem; margin-left: 8px; padding: 2px 8px; background: rgba(51, 145, 255, 0.12); border: 1px solid rgba(51, 145, 255, 0.3); border-radius: 6px; display: inline-block; vertical-align: middle;';
-              badge.innerHTML = '<i class="fa-solid fa-angle-right me-1" style="opacity: 0.6;"></i> [ ' + queryText + ' ]';
-              breadcrumbEl.appendChild(badge);
+              if (isBreadcrumb) {
+                badge.style.cssText = 'color: #3391ff !important; font-weight: bold; font-size: 0.88rem; margin-left: 8px; padding: 2px 8px; background: rgba(51, 145, 255, 0.12); border: 1px solid rgba(51, 145, 255, 0.3); border-radius: 6px; display: inline-block; vertical-align: middle;';
+                badge.innerHTML = '<i class="fa-solid fa-angle-right me-1" style="opacity: 0.6;"></i> [ ' + queryText + ' ]';
+              } else {
+                badge.style.cssText = 'color: #3391ff !important; font-weight: bold; font-size: 0.85em; margin-left: 12px; padding: 3px 10px; background: rgba(51, 145, 255, 0.12); border: 1px solid rgba(51, 145, 255, 0.3); border-radius: 6px; display: inline-block; vertical-align: middle;';
+                badge.innerHTML = '<i class="fa-solid fa-magnifying-glass me-1" style="font-size: 0.85em;"></i> [ ' + queryText + ' ]';
+              }
+              targetEl.appendChild(badge);
             }
           }
         } catch (qErr) {}
