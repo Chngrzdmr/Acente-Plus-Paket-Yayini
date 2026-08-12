@@ -161,11 +161,11 @@ if ($controls.Count -le 40) {
     }
 } else {
     # Sekmeye basıldığı durum (> 40 kontrol)
-    # Eşleşme düzeltmesi: motorNo (22) ve sasiNo (25) yer değiştirildi.
-    $instances = @(29, 30, 27, 28, 18, 20, 24, 26, 21, 36, 22, 25, 19, 35, 34, 10, 46, 39, 50, 43)
+    # Eşleşme düzeltmesi: motorNo (25) ve sasiNo (22) yer değiştirildi.
+    $instances = @(29, 30, 27, 28, 18, 20, 24, 26, 21, 36, 25, 22, 19, 35, 34, 10, 46, 39, 50, 43)
     $tc = Get-ByInstance $instances[0]
     if ($tc.Length -gt 0 -and $tc.Length -lt 10) {
-        $instances = @(28, 29, 27, 30, 18, 20, 24, 26, 21, 36, 22, 25, 19, 35, 34, 10, 46, 39, 50, 43)
+        $instances = @(28, 29, 27, 30, 18, 20, 24, 26, 21, 36, 25, 22, 19, 35, 34, 10, 46, 39, 50, 43)
         $tc = Get-ByInstance $instances[0]
     }
 }
