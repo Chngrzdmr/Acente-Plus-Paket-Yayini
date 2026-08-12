@@ -45,6 +45,15 @@
             :-ms-input-placeholder { color: #9aa0a6 !important; }
             /* lighten focus outlines */
             :focus { outline: 2px solid rgba(51,145,255,0.14) !important; box-shadow: none !important; }
+
+            /* Colorbox Modal Details - Double-line Auto Wrap (No Horizontal Scroll) */
+            #colorbox, #cboxContent, #cboxLoadedContent, #cboxWrapper { max-width: 98vw !important; }
+            #cboxLoadedContent, #cboxLoadedContent table, #cboxLoadedContent td, #cboxLoadedContent th, #cboxLoadedContent div, #cboxLoadedContent p {
+                white-space: normal !important;
+                word-break: break-word !important;
+                word-wrap: break-word !important;
+                overflow-wrap: break-word !important;
+            }
         `;
 
         function removeDarkReaderStylesInDoc(doc){

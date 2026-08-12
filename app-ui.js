@@ -985,6 +985,13 @@ async function applyTramerSimplificationToWebview(webview) {
 
           const allRows = table.querySelectorAll('tr');
           allRows.forEach(row => {
+            const rowTextUpper = (row.innerText || row.textContent || '').toUpperCase();
+            
+            // KASKO: Make the ENTIRE row bold
+            if (rowTextUpper.includes('KASKO')) {
+              row.style.fontWeight = 'bold';
+            }
+
             const cells = row.children;
             for (let i = 0; i < cells.length; i++) {
               const cell = cells[i];
@@ -992,7 +999,7 @@ async function applyTramerSimplificationToWebview(webview) {
               const txt = (cell.innerText || cell.textContent || '').trim();
               const txtUpper = txt.toUpperCase();
 
-              // KASKO: Make bold
+              // KASKO: Make cell bold
               if (txtUpper.includes('KASKO')) {
                 cell.style.fontWeight = 'bold';
               }
@@ -1007,6 +1014,37 @@ async function applyTramerSimplificationToWebview(webview) {
             }
           });
         });
+
+        // 4. Colorbox / Detail Popup Auto-Wrap Fix (Çift satır katlama, sağa kaydırmayı engelleme)
+        const cboxLoaded = document.getElementById('cboxLoadedContent') || document.querySelector('.colorbox') || document.getElementById('colorbox');
+        if (cboxLoaded) {
+          cboxLoaded.style.maxWidth = '98%';
+          const cboxEls = cboxLoaded.querySelectorAll('table, td, th, div, span, p');
+          cboxEls.forEach(el => {
+            el.style.whiteSpace = 'normal';
+            el.style.wordBreak = 'break-word';
+            el.style.overflowWrap = 'break-word';
+          });
+        }
+
+        // 5. Query Criteria Info Badge (Poliçe Listele yanına Mavi Sorgu Kriteri)
+        try {
+          const queryText = sessionStorage.getItem('__ACENTE_LAST_QUERY_TEXT');
+          if (queryText && queryText.trim()) {
+            const titleHeaders = document.querySelectorAll('h1, h2, h3, h4, .page-header, .panel-title, legend, .title');
+            titleHeaders.forEach(header => {
+              const hText = (header.innerText || header.textContent || '').trim();
+              if ((hText.includes('Poliçe Listele') || hText.includes('Poliçe Listesi') || hText.includes('Sorgu Sonucu')) && !header.__queryInfoAdded) {
+                header.__queryInfoAdded = true;
+                const badge = document.createElement('span');
+                badge.className = 'acente-blue-query-badge';
+                badge.style.cssText = 'color: #3391ff !important; font-weight: bold; font-size: 0.85em; margin-left: 12px; padding: 3px 10px; background: rgba(51, 145, 255, 0.12); border: 1px solid rgba(51, 145, 255, 0.3); border-radius: 6px; display: inline-block; vertical-align: middle;';
+                badge.innerHTML = '<i class="fa-solid fa-magnifying-glass me-1" style="font-size: 0.85em;"></i> [ ' + queryText + ' ]';
+                header.appendChild(badge);
+              }
+            });
+          }
+        } catch (qErr) {}
       }
 
       runSimplification();
