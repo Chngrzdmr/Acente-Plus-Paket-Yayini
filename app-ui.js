@@ -933,6 +933,46 @@ async function applyTramerSimplificationToWebview(webview) {
             });
           });
         });
+
+        // 3. Highlight Styling: KASKO (BOLD) & HASAR VAR MI = "Evet" (RED & BOLD)
+        const allTablesForHighlight = document.querySelectorAll('table');
+        allTablesForHighlight.forEach(table => {
+          let hasarColIdx = -1;
+          const headerRows = table.querySelectorAll('tr');
+          headerRows.forEach(row => {
+            const ths = row.querySelectorAll('th, td');
+            ths.forEach((th, idx) => {
+              const txt = (th.innerText || th.textContent || '').trim().toLowerCase();
+              if (txt.includes('hasar var') || txt.includes('hasar durumu') || txt === 'hasar') {
+                hasarColIdx = idx;
+              }
+            });
+          });
+
+          const allRows = table.querySelectorAll('tr');
+          allRows.forEach(row => {
+            const cells = row.children;
+            for (let i = 0; i < cells.length; i++) {
+              const cell = cells[i];
+              if (!cell) continue;
+              const txt = (cell.innerText || cell.textContent || '').trim();
+              const txtUpper = txt.toUpperCase();
+
+              // KASKO: Make bold
+              if (txtUpper.includes('KASKO')) {
+                cell.style.fontWeight = 'bold';
+              }
+
+              // HASAR VAR MI: "Evet" -> RED & BOLD
+              if (i === hasarColIdx || txtUpper === 'EVET' || txtUpper === 'EVET (VAR)') {
+                if (txtUpper.includes('EVET')) {
+                  cell.style.color = '#ff4d4d';
+                  cell.style.fontWeight = 'bold';
+                }
+              }
+            }
+          });
+        });
       }
 
       runSimplification();
