@@ -893,13 +893,6 @@ async function applyTramerSimplificationToWebview(webview) {
         }
 
         // 2. Safe Column Hiding without breaking DOM indices or row dblclick events
-        const columnHideTargets = [];
-        if (currentConfig.hideSbmPoliceNo) columnHideTargets.push(['sbm poliçe', 'sbm no', 'sbm poliçe no']);
-        if (currentConfig.hideZeyilTuru) columnHideTargets.push(['zeyil türü', 'zeyil tipi']);
-        if (currentConfig.hideSirketZeyilTuru) columnHideTargets.push(['şirket zeyil', 'şirket zeyil türü']);
-        if (currentConfig.hideZeyilTanzimTarihi) columnHideTargets.push(['zeyil tanzim', 'tanzim tarihi', 'zeyil tanzim tarihi']);
-        if (currentConfig.hideAracBilgileri) columnHideTargets.push(['araç bilgileri', 'araç bilgi', 'plaka / şasi']);
-
         const tables = document.querySelectorAll('table');
         tables.forEach(table => {
           const headerRows = table.querySelectorAll('tr');
@@ -909,11 +902,22 @@ async function applyTramerSimplificationToWebview(webview) {
             const ths = row.querySelectorAll('th, td');
             ths.forEach((th, idx) => {
               const thText = (th.innerText || th.textContent || '').trim().toLowerCase();
-              columnHideTargets.forEach(targetKeywords => {
-                if (targetKeywords.some(kw => thText.includes(kw))) {
-                  indicesToHide.add(idx);
-                }
-              });
+
+              if (currentConfig.hideSbmPoliceNo && (thText.includes('sbm poliçe') || thText.includes('sbm no') || thText.includes('sbm poliçe no'))) {
+                indicesToHide.add(idx);
+              }
+              if (currentConfig.hideZeyilTuru && (thText === 'zeyil türü' || thText === 'zeyil tipi' || (thText.includes('zeyil türü') && !thText.includes('şirket')))) {
+                indicesToHide.add(idx);
+              }
+              if (currentConfig.hideSirketZeyilTuru && (thText.includes('şirket zeyil') || thText.includes('şirket zeyil türü'))) {
+                indicesToHide.add(idx);
+              }
+              if (currentConfig.hideZeyilTanzimTarihi && (thText.includes('zeyil tanzim') || thText.includes('tanzim tarihi') || thText.includes('zeyil tanzim tarihi'))) {
+                indicesToHide.add(idx);
+              }
+              if (currentConfig.hideAracBilgileri && (thText.includes('araç bilgileri') || thText.includes('araç bilgi') || thText.includes('plaka / şasi'))) {
+                indicesToHide.add(idx);
+              }
             });
           });
 
@@ -6842,6 +6846,26 @@ function initializeApp() {
     startQuickAppStatusCheck();
   } catch (err) {
     console.error("initializeApp: startQuickAppStatusCheck failed:", err);
+  }
+
+  // Mutual exclusion listeners for Column Hiding (Zeyil Türü vs Şirket Zeyil Türü)
+  try {
+    const zeyilTuruEl = document.getElementById("tramer-hide-zeyil-turu");
+    const sirketZeyilTuruEl = document.getElementById("tramer-hide-sirket-zeyil-turu");
+    if (zeyilTuruEl && sirketZeyilTuruEl) {
+      zeyilTuruEl.addEventListener("change", () => {
+        if (zeyilTuruEl.checked) {
+          sirketZeyilTuruEl.checked = false;
+        }
+      });
+      sirketZeyilTuruEl.addEventListener("change", () => {
+        if (sirketZeyilTuruEl.checked) {
+          zeyilTuruEl.checked = false;
+        }
+      });
+    }
+  } catch (err) {
+    console.error("initializeApp: Mutual exclusion listener attachment failed:", err);
   }
 }
 
