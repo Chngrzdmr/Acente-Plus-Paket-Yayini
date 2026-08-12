@@ -307,15 +307,25 @@
                         var currentProgress = total - i;
                         ipcRenderer.sendToHost('vehicle-history-analysis-progress', { current: currentProgress, total: total });
 
-                        // Satırı güvenli koordinat hesabı için ekranın merkezine kaydır
+                        // Satırı görünür kılmak için kaydır
                         row.scrollIntoView({ block: 'center', inline: 'nearest' });
-                        await new Promise(r => setTimeout(r, 150));
+                        await new Promise(r => setTimeout(r, 100));
 
-                        // Satırın görünür koordinatlarını hesapla ve host renderer'a gerçek çift tıklama simülasyonu gönder
-                        var rect = row.getBoundingClientRect();
-                        var x = rect.left + (rect.width / 2);
-                        var y = rect.top + (rect.height / 2);
-                        ipcRenderer.sendToHost('vehicle-history-simulate-dblclick', { x: x, y: y });
+                        // 1. Satır üzerinde yerel çift tıklama (dblclick) event'i tetikle
+                        row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+
+                        // 2. Yedek Plan (Fallback): Eğer 350ms içinde Colorbox açılmazsa, detay linkini doğrudan tetikle
+                        await new Promise(r => setTimeout(r, 350));
+                        var cbox = document.getElementById('cboxLoadedContent') || document.querySelector('.colorbox') || document.getElementById('colorbox');
+                        if (!cbox || !cbox.querySelector('table')) {
+                            var aracLink = row.querySelector('a[href*="aracDetay"], a[title*="Araç"], a[href*="aracGörüntüle"]');
+                            if (aracLink) {
+                                aracLink.click();
+                            } else {
+                                var viewLink = row.querySelector('a[href*="police/detay"], a.act-link, a.js-link--view');
+                                if (viewLink) viewLink.click();
+                            }
+                        }
 
                         var detailData = await waitForColorboxContent(8000);
 
