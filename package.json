@@ -38,12 +38,28 @@
         "to": "extraResources/scripts/doganium-transfer.ps1"
       },
       {
-        "from": "test-click.ps1",
-        "to": "extraResources/scripts/test-click.ps1"
-      },
-      {
         "from": "doganium-launch.ps1",
         "to": "extraResources/scripts/doganium-launch.ps1"
+      },
+      {
+        "from": "doganium-egm-click.ps1",
+        "to": "extraResources/scripts/doganium-egm-click.ps1"
+      },
+      {
+        "from": "potus.ps1",
+        "to": "extraResources/scripts/potus.ps1"
+      },
+      {
+        "from": "potus-transfer.ps1",
+        "to": "extraResources/scripts/potus-transfer.ps1"
+      },
+      {
+        "from": "potus-launch.ps1",
+        "to": "extraResources/scripts/potus-launch.ps1"
+      },
+      {
+        "from": "test-click.ps1",
+        "to": "extraResources/scripts/test-click.ps1"
       },
       {
         "from": "eklentiler/darkreader",

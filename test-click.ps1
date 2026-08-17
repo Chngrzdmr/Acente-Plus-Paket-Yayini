@@ -7,6 +7,117 @@ param(
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+# Helper function to find and register AutoItX3 DLL if COM object registration is missing
+function Register-AutoIt {
+    try {
+        $test = New-Object -ComObject "AutoItX3.Control"
+        if ($test) { return $true }
+    } catch {}
+
+    $dllPath = $null
+    $folders = @(
+        (Join-Path $PSScriptRoot "..\autoit"),
+        (Join-Path $PSScriptRoot "assets\autoit"),
+        (Join-Path $PSScriptRoot "extraResources\autoit"),
+        (Join-Path $PSScriptRoot "..\extraResources\autoit")
+    )
+    
+    $is64 = [IntPtr]::Size -eq 8
+    foreach ($folder in $folders) {
+        $dll = if ($is64) {
+            Join-Path $folder "AutoItX3_x64.dll"
+        } else {
+            Join-Path $folder "AutoItX3.dll"
+        }
+        if (Test-Path $dll) {
+            $dllPath = (Resolve-Path $dll).Path
+            break
+        }
+    }
+
+    if ($dllPath) {
+        try {
+            $clsid = "{1A671297-FA74-4422-80FA-6C5D8CE4DE04}"
+            $progId = "AutoItX3.Control"
+            $progIdVer = "AutoItX3.Control.1"
+
+            # Helper to create key and set default value
+            function Set-RegKey {
+                param([string]$path, [string]$value)
+                if (-not (Test-Path $path)) {
+                    $null = New-Item -Path $path -Force
+                }
+                if ($value -ne $null) {
+                    Set-Item -Path $path -Value $value
+                }
+            }
+
+            # 1. Register ProgID
+            Set-RegKey "HKCU:\Software\Classes\$progId" "AutoItX3 Class"
+            Set-RegKey "HKCU:\Software\Classes\$progId\CLSID" $clsid
+            Set-RegKey "HKCU:\Software\Classes\$progId\CurVer" $progIdVer
+
+            # 2. Register ProgID Versioned
+            Set-RegKey "HKCU:\Software\Classes\$progIdVer" "AutoItX3 Class"
+            Set-RegKey "HKCU:\Software\Classes\$progIdVer\CLSID" $clsid
+
+            # 3. Register CLSID
+            $clsidPath = "HKCU:\Software\Classes\CLSID\$clsid"
+            Set-RegKey $clsidPath "AutoItX3 Class"
+
+            $inprocPath = Join-Path $clsidPath "InprocServer32"
+            Set-RegKey $inprocPath $dllPath
+            $null = New-ItemProperty -Path $inprocPath -Name "ThreadingModel" -Value "Apartment" -PropertyType String -Force
+
+            Set-RegKey (Join-Path $clsidPath "ProgID") $progIdVer
+            Set-RegKey (Join-Path $clsidPath "Programmable") ""
+            Set-RegKey (Join-Path $clsidPath "TypeLib") "{F8937E53-D444-4E71-9275-35B64210CC3B}"
+            Set-RegKey (Join-Path $clsidPath "VersionIndependentProgID") $progId
+
+            # Verify per-user registration
+            $test = New-Object -ComObject "AutoItX3.Control"
+            if ($test) { return $true }
+        } catch {
+            # Fallback to system regsvr32 if per-user fails
+        }
+    }
+
+    # Fallback to system regsvr32.exe registration
+    $registeredAny = $false
+    foreach ($folder in $folders) {
+        $dll32 = Join-Path $folder "AutoItX3.dll"
+        $dll64 = Join-Path $folder "AutoItX3_x64.dll"
+        
+        $resolvedFolder = if (Test-Path $folder) { (Resolve-Path $folder).Path } else { $null }
+        if (-not $resolvedFolder) { continue }
+        
+        $registeredThisFolder = $false
+        if (Test-Path $dll32) {
+            $resolved32 = (Resolve-Path $dll32).Path
+            $process32 = Start-Process -FilePath "regsvr32.exe" -ArgumentList "/s `"$resolved32`"" -WorkingDirectory $resolvedFolder -Wait -NoNewWindow -PassThru
+            if ($process32.ExitCode -eq 0) { $registeredThisFolder = $true }
+        }
+        if (Test-Path $dll64) {
+            $resolved64 = (Resolve-Path $dll64).Path
+            $process64 = Start-Process -FilePath "regsvr32.exe" -ArgumentList "/s `"$resolved64`"" -WorkingDirectory $resolvedFolder -Wait -NoNewWindow -PassThru
+            if ($process64.ExitCode -eq 0) { $registeredThisFolder = $true }
+        }
+        
+        if ($registeredThisFolder) {
+            $registeredAny = $true
+            break
+        }
+    }
+
+    if ($registeredAny) {
+        try {
+            $test = New-Object -ComObject "AutoItX3.Control"
+            if ($test) { return $true }
+        } catch {}
+    }
+    return $false
+}
+
 # Load UI Automation Assemblies with failsafe fallback
 if (-not ([System.Management.Automation.PSTypeName]'System.Windows.Automation.AutomationElement').Type) {
     try {
@@ -122,6 +233,8 @@ public class Win32Helper {
 "@
 
 Add-Type -TypeDefinition $code -Language CSharp -ErrorAction SilentlyContinue
+
+$null = Register-AutoIt
 
 try {
     $autoit = New-Object -ComObject "AutoItX3.Control"

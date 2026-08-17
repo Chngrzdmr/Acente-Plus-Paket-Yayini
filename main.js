@@ -191,8 +191,6 @@ function getDoganiumScriptPath() {
     return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
 }
 
-
-
 function getDoganiumTransferScriptPath() {
     const packagedPath = getPackagedResourcePath('scripts/doganium-transfer.ps1');
     if (fs.existsSync(packagedPath)) {
@@ -203,7 +201,45 @@ function getDoganiumTransferScriptPath() {
     return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
 }
 
+function getDoganiumEgmClickScriptPath() {
+    const packagedPath = getPackagedResourcePath('scripts/doganium-egm-click.ps1');
+    if (fs.existsSync(packagedPath)) {
+        return packagedPath;
+    }
 
+    const fallbackPath = path.join(__dirname, 'doganium-egm-click.ps1');
+    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
+}
+
+function getPotusScriptPath() {
+    const packagedPath = getPackagedResourcePath('scripts/potus.ps1');
+    if (fs.existsSync(packagedPath)) {
+        return packagedPath;
+    }
+
+    const fallbackPath = path.join(__dirname, 'potus.ps1');
+    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
+}
+
+function getPotusTransferScriptPath() {
+    const packagedPath = getPackagedResourcePath('scripts/potus-transfer.ps1');
+    if (fs.existsSync(packagedPath)) {
+        return packagedPath;
+    }
+
+    const fallbackPath = path.join(__dirname, 'potus-transfer.ps1');
+    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
+}
+
+function getPotusLaunchScriptPath() {
+    const packagedPath = getPackagedResourcePath('scripts/potus-launch.ps1');
+    if (fs.existsSync(packagedPath)) {
+        return packagedPath;
+    }
+
+    const fallbackPath = path.join(__dirname, 'potus-launch.ps1');
+    return fs.existsSync(fallbackPath) ? fallbackPath : packagedPath;
+}
 
 function getTestClickScriptPath() {
     const packagedPath = getPackagedResourcePath('scripts/test-click.ps1');
@@ -4038,7 +4074,7 @@ ipcMain.handle('read-doganium-data', async () => {
 
 // Trigger Doganium EGM Query
 ipcMain.handle('trigger-doganium-egm', async () => {
-    const scriptPath = path.join(__dirname, 'doganium-egm-click.ps1');
+    const scriptPath = getDoganiumEgmClickScriptPath();
     return runPowerShellScript(scriptPath, 'DoganiumEgm');
 });
 
