@@ -36,5 +36,28 @@ Kullanıcı *"bunu kural yap"*, *"bu özelliği kurala bağla"*, *"bu mantığı
   2. Kritik mimari değişikliklerde kullanıcıdan onay alarak kodu yazar.
   3. Var olan geriye dönük uyumluluğu (backward compatibility) koruyacak yedekli (fallback) mantıklar ekler.
 
+## 6. Win Grup "SS'i Talebe Ekle" Özelliği — Koruma Kuralları
 
+Bu özellik 3 dosyada birden çalışır. Hiçbir parçası bağımsız değiştirilemez:
+
+### `main.js` — IPC Handler (`wingroup-save-clipboard-image`)
+- `clipboard.readImage()` ile Electron panodaki resmi okur.
+- JPEG olarak sıkıştırıp (kalite 92) `app.getPath('downloads')` altına `TempSS_{timestamp}.jpg` formatında kaydeder.
+- **Hem** dosya yolunu **hem** base64 içeriğini döndürür — ikisi de zorunludur.
+- Handler adı `wingroup-save-clipboard-image` değiştirilmemelidir; `app-ui.js` bu adla çağırır.
+
+### `app-ui.js` — `winGroupAttachClipboardSS()` Fonksiyonu
+- URL kontrolü: yalnızca `/user/tickets/create` veya `/user/tickets/{id}` pattern'iyle eşleşen sayfalarda çalışır; başka sayfalarda `warning` bildirimi verir.
+- Webview'e `executeJavaScript` ile base64 enjekte edilir; `DataTransfer` + `File` API ile `<input id="files" name="files[]">` alanına atanır.
+- **Mevcut dosyalar korunur** (`fileInput.files` önceden döngüyle `DataTransfer`'e eklenir), yeni dosya üstüne eklenir.
+- `showNotification()` kullanılır; `alert()` yasaktır (Kural #1).
+
+### `index.html` — Buton (`btn-wingroup-attach-ss`)
+- Buton, Win Grup toolbar'ında **Ayarlar** ile **Panel Toggle** arasında yer alır.
+- `id="btn-wingroup-attach-ss"` değiştirilmemelidir; fonksiyon bu ID ile bulur ve disabled/enabled döngüsünü yönetir.
+
+### Win Grup Webview Bağlantı Hata Yönetimi (`did-fail-load`)
+- `initWinGroupWebviewEvents()` içindeki `did-fail-load` listener **kaldırılamaz**.
+- `-3` (ERR_ABORTED) ve `-2` (ERR_FAILED) hataları sessiz geçilir; diğerleri "Son Hareketler" paneline Türkçe açıklamayla yazılır.
+- Hata mesajı HTML içerebilir (`<strong>`, `<br>`, `&nbsp;`); `logWinGroupActivity()` bunu destekler.
 

@@ -9121,6 +9121,46 @@ function initWinGroupWebviewEvents() {
       }
     }
   });
+
+  wv.addEventListener("did-fail-load", (event) => {
+    const { errorCode, errorDescription, validatedURL } = event;
+
+    // -3 (ERR_ABORTED): Kullanıcı navigasyon iptali veya redirect — sessiz geç
+    if (errorCode === -3) return;
+    // -2 (ERR_FAILED): Genel hata ama çoğunlukla webview destroy sırasında olur — sessiz geç
+    if (errorCode === -2) return;
+
+    let friendlyMsg = "";
+    if (errorCode === -102) {
+      friendlyMsg = `🔴 <strong>Bağlantı Reddedildi (${errorCode})</strong> — Sunucuya ulaşılamıyor.<br>`
+        + `&nbsp;&nbsp;• VPN'inizi kontrol edin veya değiştirin<br>`
+        + `&nbsp;&nbsp;• İnternet bağlantınızı kontrol edin<br>`
+        + `&nbsp;&nbsp;• Sunucu geçici olarak kapalı olabilir`;
+    } else if (errorCode === -105 || errorCode === -137) {
+      friendlyMsg = `🔴 <strong>DNS Hatası (${errorCode})</strong> — Alan adı çözümlenemedi.<br>`
+        + `&nbsp;&nbsp;• İnternet bağlantınızı kontrol edin<br>`
+        + `&nbsp;&nbsp;• DNS sunucunuz yanıt vermiyor olabilir`;
+    } else if (errorCode === -7 || errorCode === -21) {
+      friendlyMsg = `🟡 <strong>Bağlantı Zaman Aşımı (${errorCode})</strong> — Sunucu yanıt vermedi.<br>`
+        + `&nbsp;&nbsp;• Yenile butonuna basın<br>`
+        + `&nbsp;&nbsp;• VPN bağlantısını kontrol edin`;
+    } else if (errorCode === -100) {
+      friendlyMsg = `🔴 <strong>Bağlantı Yok (${errorCode})</strong> — İnternet bağlantısı bulunamadı.<br>`
+        + `&nbsp;&nbsp;• Ağ bağlantınızı kontrol edin`;
+    } else if (errorCode === -501 || errorCode === -202) {
+      friendlyMsg = `🟡 <strong>SSL/Sertifika Hatası (${errorCode})</strong> — Güvenli bağlantı kurulamadı.<br>`
+        + `&nbsp;&nbsp;• Sistem saatinizin doğru olduğundan emin olun`;
+    } else {
+      friendlyMsg = `🔴 <strong>Bağlantı Hatası (${errorCode})</strong> — ${errorDescription || "Bilinmeyen hata"}.<br>`
+        + `&nbsp;&nbsp;• Yenile butonuna basın veya VPN'inizi kontrol edin`;
+    }
+
+    const shortUrl = (validatedURL || "").replace("https://", "").split("/")[0];
+    logWinGroupActivity(
+      `${friendlyMsg}<br><span class="text-white-50" style="font-size:0.7rem;">${shortUrl}</span>`
+    );
+    console.warn(`[WinGroup] did-fail-load: code=${errorCode}, url=${validatedURL}`);
+  });
 }
 
 async function checkSingleWinGroupTicketDetail(wv, ticketId) {
@@ -9269,6 +9309,137 @@ function toggleWinGroupPanel() {
   } else {
     panel.style.display = "none";
     if (splitter) splitter.style.display = "none";
+  }
+}
+
+
+// CRITICAL: DO NOT REMOVE OR RENAME — Win Grup SS Talebe Ekleme özelliği.
+// main.js 'wingroup-save-clipboard-image' IPC çağrısını yapar, gelen base64 verisini
+// DataTransfer API ile webview içindeki input[name="files[]"] alanına enjekte eder.
+// Bkz. .agents/AGENTS.md Kural #6.
+// ─────────────────────────────────────────────────────────────────────────────
+// WIN GROUP: SS'İ TALEBE EKLE  !!! KALDIRMA !!!
+//
+// Kullanıcı Talep Oluştur (/user/tickets/create) veya Talep Cevapla
+// (/user/tickets/{id}) sayfasındayken "SS'i Talebe Ekle" butonuna basar.
+// Akış:
+//  1. Webview'in mevcut URL'ini kontrol eder (sadece bu iki sayfada çalışır).
+//  2. IPC ile main.js'deki 'wingroup-save-clipboard-image' handler'ını çağırır.
+//  3. Handler panodaki resmi Downloads/TempSS_{timestamp}.jpg olarak kaydeder.
+//  4. Dönen base64 verisi webview'e executeJavaScript ile gönderilir.
+//  5. Webview içindeki JS: base64'ten File nesnesi oluşturur,
+//     DataTransfer ile <input id="files" name="files[]"> alanına atar.
+//     Bu sayede form submit anında dosya otomatik yüklenir.
+// ─────────────────────────────────────────────────────────────────────────────
+async function winGroupAttachClipboardSS() {
+  const wv = document.getElementById("win-group-webview");
+  if (!wv) {
+    showNotification("Win Grup webview bulunamadı.", "error");
+    return;
+  }
+
+  const currentUrl = wv.getURL ? wv.getURL() : (wv.src || "");
+  const isCreatePage = currentUrl.includes("/user/tickets/create");
+  const isTicketPage = /\/user\/tickets\/\d+/.test(currentUrl);
+
+  if (!isCreatePage && !isTicketPage) {
+    showNotification(
+      "SS eklemek için önce bir Talep Oluştur veya Talep Cevapla sayfasına gidin.",
+      "warning"
+    );
+    return;
+  }
+
+  // Butonu geçici olarak devre dışı bırak
+  const btn = document.getElementById("btn-wingroup-attach-ss");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Ekleniyor...';
+  }
+
+  try {
+    const result = await window.appAPI.invoke("wingroup-save-clipboard-image");
+
+    if (!result || !result.success) {
+      showNotification(
+        "❌ " + (result?.error || "Clipboard'dan resim alınamadı."),
+        "error"
+      );
+      return;
+    }
+
+    const { base64, mimeType, fileName } = result;
+
+    // Webview içine JavaScript enjekte et: base64 → File → DataTransfer → input.files
+    const injectScript = `
+      (function() {
+        try {
+          const b64 = ${JSON.stringify(base64)};
+          const mime = ${JSON.stringify(mimeType)};
+          const fname = ${JSON.stringify(fileName)};
+
+          // base64 → Uint8Array
+          const byteChars = atob(b64);
+          const byteNums = new Array(byteChars.length);
+          for (let i = 0; i < byteChars.length; i++) {
+            byteNums[i] = byteChars.charCodeAt(i);
+          }
+          const byteArray = new Uint8Array(byteNums);
+          const blob = new Blob([byteArray], { type: mime });
+          const file = new File([blob], fname, { type: mime });
+
+          // Dosya input alanını bul (her iki sayfada da aynı id/name)
+          const fileInput = document.getElementById('files')
+            || document.querySelector('input[name="files[]"]')
+            || document.querySelector('input[type="file"]');
+
+          if (!fileInput) {
+            return { ok: false, msg: 'Dosya yükleme alanı bulunamadı. Sayfa yüklenmiş mi?' };
+          }
+
+          const dt = new DataTransfer();
+          // Mevcut dosyaları koru, yenisini ekle
+          if (fileInput.files) {
+            for (let i = 0; i < fileInput.files.length; i++) {
+              dt.items.add(fileInput.files[i]);
+            }
+          }
+          dt.items.add(file);
+          fileInput.files = dt.files;
+
+          // Change event'i tetikle (bazı framework'ler dinliyor olabilir)
+          fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+          return { ok: true, count: fileInput.files.length };
+        } catch(e) {
+          return { ok: false, msg: e.message };
+        }
+      })()
+    `;
+
+    const injectResult = await wv.executeJavaScript(injectScript);
+
+    if (injectResult && injectResult.ok) {
+      showNotification(
+        `✅ "${fileName}" talep formuna eklendi! (Toplam: ${injectResult.count} dosya)`,
+        "success"
+      );
+    } else {
+      const errMsg = injectResult?.msg || "Bilinmeyen hata";
+      showNotification(
+        `⚠️ Resim indirilenlere kaydedildi ama forma eklenemedi: ${errMsg}`,
+        "warning"
+      );
+    }
+  } catch (e) {
+    console.error("[WinGroup SS] winGroupAttachClipboardSS error:", e);
+    showNotification("❌ SS ekleme sırasında hata: " + e.message, "error");
+  } finally {
+    // Butonu geri aç
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-camera me-1"></i>SS\'i Talebe Ekle';
+    }
   }
 }
 

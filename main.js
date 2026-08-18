@@ -2672,6 +2672,57 @@ ipcMain.handle('save-wingroup-tracked-tickets', async (event, ticketsMap) => {
     }
 });
 
+// CRITICAL: DO NOT REMOVE OR RENAME — app-ui.js winGroupAttachClipboardSS() bu handler'ı
+// 'wingroup-save-clipboard-image' adıyla çağırır. Adı, dönüş yapısı (success, filePath,
+// fileName, base64, mimeType) veya JPEG sıkıştırma mantığı değiştirilirse SS ekleme özelliği çöker.
+// Bkz. .agents/AGENTS.md Kural #6.
+// ─────────────────────────────────────────────────────────────────────────────
+// WIN GROUP: PANO RESMİNİ TALEBE EKLE  !!! KALDIRMA !!!
+//
+// Kullanıcı webview'de Talep Oluştur / Talep Cevapla sayfasındayken
+// "SS'i Talebe Ekle" butonuna basar. Bu handler:
+//  1. Electron clipboard modülü ile panodaki resmi okur (nativeImage).
+//  2. JPEG olarak sıkıştırır (kalite: 92).
+//  3. Kullanıcının Downloads klasörüne TempSS_{timestamp}.jpg olarak kaydeder.
+//  4. Kaydedilen dosyanın tam yolunu VE base64 içeriğini döndürür.
+//     Çağıran taraf (app-ui.js) base64'ü webview'e executeJavaScript ile
+//     enjekte edip <input type="file"> alanına programatik olarak atar.
+// ─────────────────────────────────────────────────────────────────────────────
+ipcMain.handle('wingroup-save-clipboard-image', async () => {
+    try {
+        const img = clipboard.readImage();
+        if (!img || img.isEmpty()) {
+            return { success: false, error: 'Panoda resim bulunamadı. Önce bir ekran görüntüsü alın (Win+Shift+S veya PrtSc).' };
+        }
+
+        const jpegBuffer = img.toJPEG(92);
+        if (!jpegBuffer || jpegBuffer.length === 0) {
+            return { success: false, error: 'Resim JPEG formatına dönüştürülemedi.' };
+        }
+
+        const downloadsPath = app.getPath('downloads');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
+        const fileName = `TempSS_${timestamp}.jpg`;
+        const fullPath = path.join(downloadsPath, fileName);
+
+        fs.writeFileSync(fullPath, jpegBuffer);
+        log.info(`[WinGroup SS] Clipboard image saved: ${fullPath}`);
+
+        const base64Data = jpegBuffer.toString('base64');
+
+        return {
+            success: true,
+            filePath: fullPath,
+            fileName: fileName,
+            base64: base64Data,
+            mimeType: 'image/jpeg'
+        };
+    } catch (e) {
+        log.error('[WinGroup SS] wingroup-save-clipboard-image error:', e);
+        return { success: false, error: e.message };
+    }
+});
+
 ipcMain.handle('play-alert-beep', async () => {
     try {
         shell.beep();
