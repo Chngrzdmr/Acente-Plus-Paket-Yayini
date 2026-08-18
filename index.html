@@ -1875,22 +1875,23 @@
 
             <!-- Win Grup Mail (Roundcube WebMail) Sayfası -->
             <div id="wingroup-mail-page" style="display: none; flex-direction: column; height: 100%; overflow: hidden;">
+
                 <!-- Toolbar -->
                 <div class="browser-toolbar">
                     <button class="btn btn-sm btn-outline-secondary border-0" onclick="winGroupMailBack()" title="Geri">
                         <i class="fa-solid fa-arrow-left"></i>
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary border-0" onclick="winGroupMailForward()"
-                        title="İleri">
+                    <button class="btn btn-sm btn-outline-secondary border-0" onclick="winGroupMailForward()" title="İleri">
                         <i class="fa-solid fa-arrow-right"></i>
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary border-0" onclick="winGroupMailReload()"
-                        title="Yenile">
+                    <button class="btn btn-sm btn-outline-secondary border-0" onclick="winGroupMailReload()" title="Yenile">
                         <i class="fa-solid fa-rotate-right"></i>
                     </button>
-                    <button class="btn btn-sm btn-outline-danger border-0 ms-1" onclick="winGroupMailGoInbox()"
-                        title="Gelen Kutusu">
+                    <button class="btn btn-sm btn-outline-danger border-0 ms-1" onclick="winGroupMailGoInbox()" title="Gelen Kutusu">
                         <i class="fa-solid fa-inbox me-1"></i>Gelen Kutusu
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary border-0 ms-1" onclick="winGroupMailGoSent()" title="Gönderilenler">
+                        <i class="fa-solid fa-paper-plane me-1"></i>Gönderilenler
                     </button>
                     <span class="ms-auto d-flex align-items-center gap-2">
                         <span id="wingroup-mail-status-text" class="small text-muted" style="font-size:0.78rem;"></span>
@@ -1898,24 +1899,104 @@
                             id="btn-wingroup-mail-login" title="Roundcube'a Otomatik Giriş Yap">
                             <i class="fa-solid fa-right-to-bracket me-1"></i>Giriş Yap
                         </button>
-                        <button class="btn btn-sm btn-outline-secondary ms-1" onclick="manualCheckWinGroupMail()"
-                            title="Okunmamış mail sayısını şimdi kontrol et">
-                            <i class="fa-solid fa-rotate"></i>
-                        </button>
                         <button class="btn btn-sm btn-outline-secondary border-0 ms-1"
                             onclick="switchView('user-settings')" title="Mail Ayarları">
                             <i class="fa-solid fa-gear me-1"></i>Ayarlar
                         </button>
+                        <!-- Panel Aç/Kapat -->
+                        <button class="btn btn-sm btn-outline-secondary ms-2 border-0" id="btn-wingroup-mail-toggle-panel"
+                            onclick="toggleWinGroupMailPanel()" title="Sağ Panel Aç / Kapat"
+                            style="pointer-events: auto !important; -webkit-app-region: no-drag !important;">
+                            <i class="fa-solid fa-table-columns"></i>
+                        </button>
                     </span>
                 </div>
 
-                <!-- Webview alanı -->
-                <div style="flex:1;overflow:hidden;display:flex;flex-direction:column;">
-                    <webview id="wingroup-mail-webview" src="about:blank"
-                        style="width:100%;height:100%;border:none;display:flex;" allowpopups>
-                    </webview>
+                <!-- Split Container: Sol Webview + Sağ Panel -->
+                <div class="ada-pbs-split" id="wingroup-mail-split-container">
+
+                    <!-- Sol: Webview -->
+                    <div class="ada-pbs-webview-col" id="wingroup-mail-webview-pane">
+                        <webview id="wingroup-mail-webview" src="about:blank"
+                            style="width:100%;height:100%;border:none;display:flex;" allowpopups>
+                        </webview>
+                    </div>
+
+                    <!-- Splitter -->
+                    <div class="ada-pbs-splitter" id="wingroup-mail-splitter" title="Sürükleyerek boyutlandırın"></div>
+
+                    <!-- Sağ: Hızlı İşlemler Paneli -->
+                    <div class="ada-pbs-panel-col" id="wingroup-mail-panel-pane">
+
+                        <!-- Panel Başlık -->
+                        <div class="ada-pbs-panel-header">
+                            <i class="fa-solid fa-envelope me-2 text-danger"></i>
+                            <span class="fw-bold">Mail Paneli</span>
+                            <span id="wingroup-mail-unread-badge-panel"
+                                class="badge bg-danger ms-auto py-1 px-2" style="display:none;">0 Okunmamış</span>
+                        </div>
+
+                        <!-- Okunmamış Sayaç Kutusu -->
+                        <div class="p-3 bg-body-tertiary border-bottom">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="small fw-semibold text-secondary">
+                                    <i class="fa-solid fa-envelope-open-text me-1 text-danger"></i>Okunmamış Mail
+                                </span>
+                                <span id="wingroup-mail-unread-count-display"
+                                    class="badge bg-danger fs-6 px-3 py-1">—</span>
+                            </div>
+                            <button class="btn btn-outline-danger btn-sm w-100 fw-bold"
+                                onclick="manualCheckWinGroupMail()" id="btn-wingroup-mail-check">
+                                <i class="fa-solid fa-rotate me-1"></i>Şimdi Kontrol Et
+                            </button>
+                        </div>
+
+                        <!-- Hızlı Navigasyon -->
+                        <div class="p-2 border-bottom bg-light-subtle">
+                            <span class="small fw-bold text-secondary text-uppercase ms-1"
+                                style="font-size: 0.75rem;"><i
+                                    class="fa-solid fa-bolt me-1"></i>Hızlı Erişim</span>
+                        </div>
+                        <div class="p-2 border-bottom d-flex flex-column gap-1">
+                            <button class="btn btn-outline-secondary btn-sm text-start"
+                                onclick="winGroupMailGoInbox()">
+                                <i class="fa-solid fa-inbox me-2 text-primary"></i>Gelen Kutusu
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm text-start"
+                                onclick="winGroupMailGoSent()">
+                                <i class="fa-solid fa-paper-plane me-2 text-success"></i>Gönderilenler
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm text-start"
+                                onclick="winGroupMailGoCompose()">
+                                <i class="fa-solid fa-pen-to-square me-2 text-warning"></i>Yeni Mail Yaz
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm text-start"
+                                onclick="winGroupMailGoJunk()">
+                                <i class="fa-solid fa-ban me-2 text-danger"></i>Spam / Önemsiz
+                            </button>
+                        </div>
+
+                        <!-- Son Aktivite Logu -->
+                        <div class="p-2 border-top bg-light-subtle mt-auto">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="small fw-bold text-secondary text-uppercase ms-1"
+                                    style="font-size: 0.75rem;"><i
+                                        class="fa-solid fa-bell me-1"></i>Son Aktivite</span>
+                                <button class="btn btn-xs text-muted border-0 p-0"
+                                    onclick="clearWinGroupMailLogs()" title="Logları Temizle">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                            <div id="wingroup-mail-activity-log"
+                                class="p-2 rounded bg-dark text-light font-monospace small overflow-auto"
+                                style="height: 130px; font-size: 0.72rem; line-height: 1.4;">
+                                <div class="text-white-50 opacity-50">Sistem hazır. Giriş yapabilirsiniz.</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
+
 
 
 

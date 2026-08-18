@@ -4690,7 +4690,7 @@ async function loadUserSettings(isStartup = true) {
     const superAdminSettingsMenu = document.getElementById("menu-super-admin-settings");
     if (superAdminSettingsMenu) superAdminSettingsMenu.style.display = isSuperAdmin ? "block" : "none";
 
-    const testPanel = document.getElementById(\"scanner-test-click-panel\");
+    const testPanel = document.getElementById("scanner-test-click-panel");
     if (testPanel) testPanel.style.display = isSuperAdmin ? "block" : "none";
 
     // Win Grup Mail menüsü ve kart görünürlüğü (Timurlar Sigorta hesapları için)
@@ -10318,14 +10318,25 @@ function getWinGroupMailWebview() {
 }
 
 function updateWinGroupMailUnreadBadge(count) {
+  // Sidebar badge
   const badge = document.getElementById('wingroup-mail-badge');
-  if (!badge) return;
-  if (count > 0) {
-    badge.style.display = 'inline-block';
-    badge.textContent = count > 99 ? '99+' : String(count);
-  } else {
-    badge.style.display = 'none';
-    badge.textContent = '0';
+  if (badge) {
+    if (count > 0) {
+      badge.style.display = 'inline-block';
+      badge.textContent = count > 99 ? '99+' : String(count);
+    } else {
+      badge.style.display = 'none';
+      badge.textContent = '0';
+    }
+  }
+  // Panel sayac
+  const countDisplay = document.getElementById('wingroup-mail-unread-count-display');
+  if (countDisplay) countDisplay.textContent = count >= 0 ? String(count) : '—';
+  // Panel header badge
+  const panelBadge = document.getElementById('wingroup-mail-unread-badge-panel');
+  if (panelBadge) {
+    panelBadge.style.display = count > 0 ? 'inline-block' : 'none';
+    panelBadge.textContent = `${count} Okunmamış`;
   }
 }
 
@@ -10375,10 +10386,14 @@ async function initWinGroupMailPage() {
     });
   }
 
+  // Splitter başlat
+  initWinGroupMailSplitter();
+
   // Ayarlarda otomatik giriş aktifse yüklendiğinde giriş yap
   try {
     const settings = await ipcRenderer.invoke('get-user-settings');
     if (settings && settings.winGroupMailAutoLogin && settings.winGroupMailUsername && settings.winGroupMailPassword) {
+      logWinGroupMailActivity('🔑 Otomatik giriş bekleniyor...');
       setTimeout(() => runWinGroupMailAutoLogin(true), 1500);
     }
   } catch (err) {
@@ -10474,18 +10489,41 @@ function winGroupMailGoInbox() {
   if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=INBOX');
 }
 
+function winGroupMailGoSent() {
+  const wv = getWinGroupMailWebview();
+  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=Sent');
+}
+
+function winGroupMailGoCompose() {
+  const wv = getWinGroupMailWebview();
+  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_action=compose');
+}
+
+function winGroupMailGoJunk() {
+  const wv = getWinGroupMailWebview();
+  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=Junk');
+}
+
 async function manualCheckWinGroupMail() {
+  const checkBtn = document.getElementById('btn-wingroup-mail-check');
+  if (checkBtn) { checkBtn.disabled = true; checkBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Kontrol ediliyor...'; }
   try {
-    showNotification('📬 Okunmamış mail sayısı kontrol ediliyor...', 'info');
+    logWinGroupMailActivity('📬 Okunmamış mail sayısı sorgulanıyor...');
     const result = await ipcRenderer.invoke('wingroup-mail-check-unread');
     if (result && result.success) {
       updateWinGroupMailUnreadBadge(result.count);
-      showNotification(`📬 ${result.count} okunmamış mail bulundu.`, result.count > 0 ? 'warning' : 'success');
+      const msg = `📬 ${result.count} okunmamış mail bulundu.`;
+      showNotification(msg, result.count > 0 ? 'warning' : 'success');
+      logWinGroupMailActivity(msg);
     } else {
       showNotification('Mail sayısı alınamadı. IMAP sunucusu veya bilgiler kontrol edilmeli.', 'error');
+      logWinGroupMailActivity('⚠ IMAP bağlantısı başarısız.');
     }
   } catch (err) {
     showNotification('Mail kontrol hatası: ' + err.message, 'error');
+    logWinGroupMailActivity('❌ Hata: ' + err.message);
+  } finally {
+    if (checkBtn) { checkBtn.disabled = false; checkBtn.innerHTML = '<i class="fa-solid fa-rotate me-1"></i>Şimdi Kontrol Et'; }
   }
 }
 
@@ -10498,6 +10536,77 @@ function toggleWinGroupMailPasswordVisibility(btn) {
   if (icon) icon.className = isHidden ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
 }
 
+function toggleWinGroupMailPanel() {
+  const panel = document.getElementById('wingroup-mail-panel-pane');
+  const splitter = document.getElementById('wingroup-mail-splitter');
+  const toggleBtn = document.getElementById('btn-wingroup-mail-toggle-panel');
+  if (!panel) return;
+  const isHidden = panel.style.display === 'none';
+  panel.style.display = isHidden ? '' : 'none';
+  if (splitter) splitter.style.display = isHidden ? '' : 'none';
+  if (toggleBtn) {
+    toggleBtn.classList.toggle('btn-outline-secondary', isHidden);
+    toggleBtn.classList.toggle('btn-secondary', !isHidden);
+  }
+}
+
+function logWinGroupMailActivity(msg) {
+  const log = document.getElementById('wingroup-mail-activity-log');
+  if (!log) return;
+  const time = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const line = document.createElement('div');
+  line.innerHTML = `<span class="text-white-50">[${time}]</span> ${msg}`;
+  // İlk placeholder'ı temizle
+  const placeholder = log.querySelector('.opacity-50');
+  if (placeholder) placeholder.remove();
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+  // Max 50 satır tut
+  while (log.children.length > 50) log.removeChild(log.firstChild);
+}
+
+function clearWinGroupMailLogs() {
+  const log = document.getElementById('wingroup-mail-activity-log');
+  if (log) log.innerHTML = '<div class="text-white-50 opacity-50">Log temizlendi.</div>';
+}
+
+function initWinGroupMailSplitter() {
+  const splitter = document.getElementById('wingroup-mail-splitter');
+  const container = document.getElementById('wingroup-mail-split-container');
+  const panel = document.getElementById('wingroup-mail-panel-pane');
+  const webviewPane = document.getElementById('wingroup-mail-webview-pane');
+  if (!splitter || !container || !panel || !webviewPane) return;
+  if (splitter._initialized) return;
+  splitter._initialized = true;
+
+  let dragging = false, startX = 0, startPanelW = 0;
+
+  splitter.addEventListener('mousedown', (e) => {
+    dragging = true;
+    startX = e.clientX;
+    startPanelW = panel.getBoundingClientRect().width;
+    splitter.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const delta = startX - e.clientX;
+    const newW = Math.max(220, Math.min(startPanelW + delta, 500));
+    panel.style.width = newW + 'px';
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    splitter.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+}
+
 // Bind to window context
 window.initWinGroupMailPage = initWinGroupMailPage;
 window.runWinGroupMailAutoLogin = runWinGroupMailAutoLogin;
@@ -10505,9 +10614,16 @@ window.winGroupMailBack = winGroupMailBack;
 window.winGroupMailForward = winGroupMailForward;
 window.winGroupMailReload = winGroupMailReload;
 window.winGroupMailGoInbox = winGroupMailGoInbox;
+window.winGroupMailGoSent = winGroupMailGoSent;
+window.winGroupMailGoCompose = winGroupMailGoCompose;
+window.winGroupMailGoJunk = winGroupMailGoJunk;
 window.manualCheckWinGroupMail = manualCheckWinGroupMail;
 window.toggleWinGroupMailPasswordVisibility = toggleWinGroupMailPasswordVisibility;
+window.toggleWinGroupMailPanel = toggleWinGroupMailPanel;
 window.updateWinGroupMailUnreadBadge = updateWinGroupMailUnreadBadge;
+window.logWinGroupMailActivity = logWinGroupMailActivity;
+window.clearWinGroupMailLogs = clearWinGroupMailLogs;
+window.initWinGroupMailSplitter = initWinGroupMailSplitter;
 
 
 /* ==========================================================================

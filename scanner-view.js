@@ -1,4 +1,4 @@
-const { clipboard } = require('electron');
+const { clipboard, ipcRenderer } = require('electron');
 let scannerImg = new Image();
 let scannerCorners = [];
 let scannerMidPoints = [];
