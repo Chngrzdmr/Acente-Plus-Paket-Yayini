@@ -1,0 +1,266 @@
+<!-- === FIRST COLORBOX SNAPSHOT === -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div id="popup-section" class="section">
+	
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	
+
+
+
+	
+
+
+
+
+
+
+<header class="main-header ui-draggable-handle">
+	<h1 class="main-title">
+		
+			<span class="main-title--parent">
+					Ortak Veri Modeli Sorgu
+			</span>
+		
+		<span class="main-title--child">
+			
+			
+				Araç Detayı
+				
+			
+		</span>
+	</h1>
+	
+	
+		<div class="main-toolbar">
+			
+				<button id="btnDestekTalepYonetim" class="btn btn--default" title="Hata Bildir!">
+					<i class="fa fa-warning"></i>
+					<span>Hata Bildir!</span>
+				</button>
+			
+			<div class="btn-group">
+				
+				<div class="btn-group">
+					<button class="btn btn--default dropdown-toggle" data-toggle="dropdown" title="Yardım">
+						<i class="fa fa-question-circle"></i>
+						<span>Yardım</span>
+						<i class="fa fa-caret-down"></i>
+					</button>
+					<ul class="dropdown-menu pull-right">
+					
+						<li>
+							<span>Bu sayfaya ait yardım belgesi bulunmamaktadır.</span>	
+						</li>
+					
+					
+					</ul>
+				</div>
+				<div class="btn-group">
+					<button class="btn btn--default dropdown-toggle" data-toggle="dropdown" title="Faydalı Linkler">
+						<i class="fa fa-list-ul"></i>
+						<span>Faydalı Linkler</span>
+						<i class="fa fa-caret-down"></i>
+					</button>
+					<ul class="dropdown-menu pull-right">
+						
+							<li>
+								<span>Bu sayfaya ait faydalı link bulunmamaktadır.</span>	
+							</li>
+						
+						
+					</ul>
+				</div>
+			</div>
+		</div>
+	
+</header>
+
+
+	<script>
+		$(document).on("click", "#btnDestekTalepYonetim", function(){
+			var oldIE;
+		    if ($('html').is('.ie6, .ie7, .ie8')) {
+		        oldIE = true;
+		    }
+		    if(!oldIE)
+		    	{
+				html2canvas(document.body, {
+				  onrendered: function(canvas) {
+					  var data = canvas.toDataURL(); 
+					  var veriler = {imgBase64:data};
+		              $.ajax({
+		                     type : "POST",
+		                     url:"/sbm-destektalep/talepPopup/getScreenShot.sbm",              
+		                     data : veriler,
+		                     dataType : "json",
+		                     success : function(ajaxCevap) {
+		                       	 if(ajaxCevap!=null){
+		                				 $.colorbox({href:"/sbm-destektalep/talepPopup/iframe.sbm?fileName="+ajaxCevap+"&appUrl=L292bS1wb2xpY2UvcG9saWNlL2FyYWNEZXRheS5zYm0%3D&screenShot=yes", width:"1100px", height:"730px"});
+		                		 } else {
+		                				 $.colorbox({href:"/sbm-destektalep/talepPopup/iframe.sbm?appUrl=L292bS1wb2xpY2UvcG9saWNlL2FyYWNEZXRheS5zYm0%3D&screenShot=no", width:"1100px", height:"730px"});
+		                		 }
+		                     },
+		                     error:function() {
+		                    	  $.colorbox({href:"/sbm-destektalep/talepPopup/iframe.sbm?appUrl=L292bS1wb2xpY2UvcG9saWNlL2FyYWNEZXRheS5zYm0%3D&screenShot=no", width:"1100px", height:"730px"});
+		                    }
+		                  });   
+				     }
+				  });
+		    	}
+		    else {
+		    $.colorbox({href:"/sbm-destektalep/talepPopup/iframe.sbm?appUrl=L292bS1wb2xpY2UvcG9saWNlL2FyYWNEZXRheS5zYm0%3D&screenShot=no", width:"1100px", height:"730px"});
+		    	}
+			return false;
+		});
+	</script>
+
+
+<script>
+	$(document).on("click", "#jsFavButton", function(){
+	    var buObj = $(this);
+	    $.post( "/ovm-police/cweb/secure/addOrRemoveFavorite.sbm", { objectId: ""}, function(data){
+	          var jsonData = jQuery.parseJSON(data);
+	          var favDivider = $(".dropdown-menu .js-fav-divider");
+	          var countLi = $(".dropdown-menu .js-fav-items").length;
+	          $(".dropdown-menu .js-fav-items").remove();
+	          if ($("#js-dropdown-menu .js-fav-divider").next().hasClass("js-kayitYok")) {
+	                $(".dropdown-menu .js-kayitYok").remove();
+	          } else {
+	                if (countLi == 1) {
+	                	if (buObj.find("i.fa-star").length > 0) {
+	                		favDivider.after("<li class='js-kayitYok'><span>Kay\u0131t Bulunamad\u0131.</span></li>");
+	                	}
+	                }
+	          }
+	          for(var indx = 0; indx<jsonData.length; indx++){
+	                var itm = jsonData[indx];
+	                if (itm.url != null) {
+	                      var newLi = "<li class='js-fav-items'><a href='" + itm.url + "'>" + itm.aciklama + "</a></li>";
+	                      favDivider.after(newLi);
+	                }
+	          }
+	          //  favorilerime ekle
+	          if (buObj.find("i.fa-star-o").length > 0) {
+	                buObj.find("span").html("Favorilerimden Çıkar");
+	                buObj.find(".fa-star-o").attr("class", "fa fa-star");
+	          } else {
+	                buObj.find("span").html("Favorilerime Ekle");
+	                buObj.find(".fa-star").attr("class", "fa fa-star-o");
+	          }
+	    });
+	});
+</script>
+
+<div class="forms-holder">
+	<form id="command" action="/ovm-police/police/aracDetay.sbm?randQ=64f529123b1444f36923b103387e8659&amp;popupRequest=e&amp;popupReturnIndex=2" method="post">
+				
+		<fieldset class="container-fieldset">
+			
+
+
+
+
+
+
+
+
+
+
+
+
+	
+
+
+
+
+<div class="fieldset-header  js-collapsible">
+	<h2 class="container-fieldset-title">
+		<i class="fa fa-caret-up"></i>
+		<span>
+			
+			
+				Araç Detayı
+				 
+			 
+		</span>
+	</h2>
+</div>
+			<div class="fieldset-body">
+				<div class="table-wrapper ajaxTable">
+					
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table name="sorguAracDetayModels" id="sorguAracDetayModel" data-split-done="true" style="width: 100%; table-layout: fixed;">
+<thead style="display: none;">
+<tr>
+<th>Konu Adı</th>
+<th>Sigortalı Kimlik Tipi</th>
+<th>Sigortalı Kimlik No</th>
+<th>Ad Soyad</th>
+<th>Plaka İl Kodu</th>
+<th>Plaka No</th>
+<th>Şasi No</th>
+<th>Motor No</th>
+<th>Model Yılı</th>
+<th>Araç Markası</th>
+<th>Araç Tipi</th>
+<th>Araç Grup Kodu</th>
+<th>Basamak Kodu</th></tr></thead>
+<tbody><tr class="acente-split-header acente-header-part1" style="background-color: rgb(234, 242, 253);"><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Konu Adı</th><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Sigortalı Kimlik Tipi</th><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Sigortalı Kimlik No</th><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Ad Soyad</th><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Plaka İl Kodu</th><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Plaka No</th><th style="padding: 6px 8px; font-size: 12px; font-weight: bold; color: rgb(0, 86, 179); border-bottom: 1px solid rgb(197, 215, 237); text-align: left;">Şasi No</th></tr><tr class="acente-split-data acente-data-part1" data-dblclick-attached="true"><td style="padding: 6px 8px; font-size: 12px; border-bottom: 2px solid rgb(197, 215, 237);" data-simplified="true" data-last-text="TRAFİK" data-click-select-attached="true">TRAFİK</td><td style="padding: 6px 8px; font-size: 12px; border-bottom: 2px solid rgb(197, 215, 237);" data-click-select-attached="true">Vergi Kimlik</td><td style="padding: 6px 8px; font-size: 12px; border-bottom: 2px solid rgb(197, 215, 237);" data-click-select-attached="true">7***1</td><td style="padding: 6px 8px; font-size: 12px; border-bottom: 2px solid rgb(197, 215, 237);" data-click-select-attached="true">ŞA***</td><td style="padding: 6px 8px; font-size: 12px; border-bottom: 2px solid rgb(197, 215, 237);" data-click-select-attached="true">006</td><td style="padding: 6px 8px; font-size: 12px; border-bottom: 2px solid rgb(197, 215, 237);" data-click-select-attached="true">AH7035</td><td styl

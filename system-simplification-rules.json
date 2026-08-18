@@ -1,0 +1,158 @@
+[
+  {
+    "target": "Kasko Filo Poliçesi - KARMA",
+    "replacement": "KASKO - (FİLO)"
+  },
+  {
+    "target": "KAPSAMLI TRAFİK",
+    "replacement": "TRAFİK - (KAPSAMLI)"
+  },
+  {
+    "target": "TRAFİK MALİ",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "MOTORLU TAŞITLR İHTİYARİ MALİ SORUMLULUK",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "MOTORLU TAŞITLAR İHTİYARİ MALİ SORUMLULUK",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "MOTORLU TAŞITLR İHTİYARİ MALİ MESULİYET",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "MOTORLU TAŞITLAR İHTİYARİ MALİ MESULİYET",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "MOTORLU TAŞITLR İ.M.M.",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "MOTORLU TAŞITLAR İ.M.M.",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "Karayolları Motorlu Araçlar Zorunlu Mali Sorumluluk (Trafik Sigortası)",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU MALİ SORUMLULUK SİGORTASI",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU SİGORTASI",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KARAYOLLARI MOTORLU ARAÇLAR ZORUNLU",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KARAYOLU YOLCU TAŞIMACILIĞI ZORUNLU KOLTUK FERDİ KAZA SİG. POLİÇESİ",
+    "replacement": "Z.K.F.K.S."
+  },
+  {
+    "target": "BENİM ARABAM-OTOMOBİL",
+    "replacement": "KASKO - (BENİM ARABAM)"
+  },
+  {
+    "target": "ZORUNLU KARAYOLU MALİ MESULİYET",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "TR1 - 2009 TRAFİK/ARTI TRAFİK",
+    "replacement": "TRAFİK / ARTI TRAFİK"
+  },
+  {
+    "target": "TR1 - 2009 TRAFİK/ARTI TR",
+    "replacement": "TRAFİK / ARTI TRAFİK"
+  },
+  {
+    "target": "MAKSİMUM KASKO SİGORTASI",
+    "replacement": "KASKO - (MAKSİMUM)"
+  },
+  {
+    "target": "MAKSİMUM KASKO",
+    "replacement": "KASKO - (MAKSİMUM)"
+  },
+  {
+    "target": "Birleşik Paket (1.0)",
+    "replacement": "KASKO - (BİRLEŞİK 1.0)"
+  },
+  {
+    "target": "BİRLEŞİK KASKO",
+    "replacement": "KASKO - (BİRLEŞİK)"
+  },
+  {
+    "target": "ZORUNLU MALİ SORUMLULUK",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "TRAFİK SİGORTA POLİÇESİ",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "TRAFİK SİGORTASI",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KARAYOLLARI TRAFİK",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "Trafik 408",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "KM-Kasko",
+    "replacement": "KASKO"
+  },
+  {
+    "target": "KASKO SİGORTASI",
+    "replacement": "KASKO"
+  },
+  {
+    "target": "İHTİYARİ MALİ SORUMLULUK",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "IHTIYARI MALI MESULIYET",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "İHTİYARİ MALİ MESULİYET",
+    "replacement": "İ.M.M."
+  },
+  {
+    "target": "TRAFIK",
+    "replacement": "TRAFİK"
+  },
+  {
+    "target": "MOTORLU KARA TAŞIT ARAÇLARI KASKO SİGORTA POLİÇESİ",
+    "replacement": "KASKO"
+  },
+  {
+    "target": "BİREYSEL GENİŞLETİLMİŞ KASKO",
+    "replacement": "KASKO"
+  },
+  {
+    "target": "MOTORLU KARA TAŞITLARI KASKO - (BİRLEŞİK) SİGORTA POLİÇESİ",
+    "replacement": "KASKO - (BİRLEŞİK)"
+  },
+  {
+    "target": "NEOVA GENİŞLETİLMİŞ KASKO",
+    "replacement": "KASKO - (GENİŞLETİLMİŞ)"
+  }
+]

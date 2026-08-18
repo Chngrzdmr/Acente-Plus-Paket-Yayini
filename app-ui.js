@@ -1640,6 +1640,7 @@ function switchView(view) {
   safeRemoveActive("menu-excel");
   safeRemoveActive("menu-ada-pbs");
   safeRemoveActive("menu-win-group-request");
+  safeRemoveActive("menu-wingroup-mail");
   safeRemoveActive("menu-scanner");
   safeRemoveActive("menu-pdf-merge");
   safeRemoveActive("menu-araclar");
@@ -1688,6 +1689,8 @@ function switchView(view) {
     safeAddActive("menu-user-management");
   } else if (view === "win-group-request") {
     safeAddActive("menu-win-group-request");
+  } else if (view === "wingroup-mail") {
+    safeAddActive("menu-wingroup-mail");
   } else if (view === "araclar") {
     safeAddActive("menu-araclar");
   }
@@ -1707,6 +1710,7 @@ function switchView(view) {
   safeHide("about-page");
   safeHide("scanner-view");
   safeHide("win-group-request-page");
+  safeHide("wingroup-mail-page");
   safeHide("pdf-merge-page");
   safeHide("user-management-page");
   safeHide("super-admin-settings-page");
@@ -1756,6 +1760,13 @@ function switchView(view) {
       loadWinGroupTrackedTickets();
     }
   }
+  if (view === "wingroup-mail") {
+    const mailPage = document.getElementById("wingroup-mail-page");
+    if (mailPage) {
+      mailPage.style.display = "flex";
+      initWinGroupMailPage();
+    }
+  }
   if (view === "araclar") {
     safeShow("araclar-page", "block");
     updateRamStatusUI();
@@ -1787,6 +1798,7 @@ function switchView(view) {
     else if (view === "araclar") displayTitle = "Yardımcı Araçlar";
     else if (view === "user-management") displayTitle = "Kullanıcı Yönetimi";
     else if (view === "win-group-request") displayTitle = "Win Grup Talep Takip";
+    else if (view === "wingroup-mail") displayTitle = "Win Grup Mail";
     titleHeader.textContent = displayTitle;
   }
 
@@ -4646,6 +4658,19 @@ async function loadUserSettings(isStartup = true) {
       if (typeof updateWinGroupRefreshInfoUI === "function") {
         updateWinGroupRefreshInfoUI();
       }
+
+      // Win Grup Mail settings
+      const wmUserEl = document.getElementById("user-wingroup-mail-username");
+      if (wmUserEl) wmUserEl.value = settings.winGroupMailUsername || "";
+
+      const wmPassEl = document.getElementById("user-wingroup-mail-password");
+      if (wmPassEl) wmPassEl.value = settings.winGroupMailPassword || "";
+
+      const wmIntervalEl = document.getElementById("user-wingroup-mail-check-interval");
+      if (wmIntervalEl) wmIntervalEl.value = settings.winGroupMailCheckInterval !== undefined ? settings.winGroupMailCheckInterval : 3;
+
+      const wmAutoLoginEl = document.getElementById("user-wingroup-mail-autologin");
+      if (wmAutoLoginEl) wmAutoLoginEl.checked = settings.winGroupMailAutoLogin !== false;
     } catch (err) {
       console.error("loadUserSettings inputs error:", err);
     }
@@ -4665,8 +4690,15 @@ async function loadUserSettings(isStartup = true) {
     const superAdminSettingsMenu = document.getElementById("menu-super-admin-settings");
     if (superAdminSettingsMenu) superAdminSettingsMenu.style.display = isSuperAdmin ? "block" : "none";
 
-    const testPanel = document.getElementById("scanner-test-click-panel");
+    const testPanel = document.getElementById(\"scanner-test-click-panel\");
     if (testPanel) testPanel.style.display = isSuperAdmin ? "block" : "none";
+
+    // Win Grup Mail menüsü ve kart görünürlüğü (Timurlar Sigorta hesapları için)
+    const isTimurlarAgency = agency && agency.includes("Timurlar Sigorta");
+    const mailMenuEl = document.getElementById("menu-wingroup-mail");
+    if (mailMenuEl) mailMenuEl.style.display = isTimurlarAgency ? "block" : "none";
+    const mailCardEl = document.getElementById("winGroupMailSettingsCard");
+    if (mailCardEl) mailCardEl.style.display = isTimurlarAgency ? "" : "none";
 
     if (isStartup) {
       if (settings.isFirstRun === true) {
@@ -4832,7 +4864,15 @@ async function saveUserSettingsUI() {
       winGroupSecretKey: getVal("user-wingroup-secret", existing.winGroupSecretKey || ""),
       winGroupAutoLogin: getChecked("user-wingroup-autologin", existing.winGroupAutoLogin === true),
       winGroupRefreshInterval: document.getElementById("user-wingroup-refresh-interval") ? Math.max(1, Math.min(60, Number(document.getElementById("user-wingroup-refresh-interval").value || 5))) : (existing.winGroupRefreshInterval !== undefined ? existing.winGroupRefreshInterval : 5),
-      winGroupSound: getVal("user-wingroup-sound", existing.winGroupSound || "chime")
+      winGroupSound: getVal("user-wingroup-sound", existing.winGroupSound || "chime"),
+
+      // Win Grup Mail settings
+      winGroupMailUsername: getVal("user-wingroup-mail-username", existing.winGroupMailUsername || ""),
+      winGroupMailPassword: getVal("user-wingroup-mail-password", existing.winGroupMailPassword || ""),
+      winGroupMailImapHost: existing.winGroupMailImapHost || "mail.dns-wingrupbroker.com",
+      winGroupMailImapPort: existing.winGroupMailImapPort || 993,
+      winGroupMailCheckInterval: document.getElementById("user-wingroup-mail-check-interval") ? Math.max(1, Math.min(60, Number(document.getElementById("user-wingroup-mail-check-interval").value || 3))) : (existing.winGroupMailCheckInterval !== undefined ? existing.winGroupMailCheckInterval : 3),
+      winGroupMailAutoLogin: getChecked("user-wingroup-mail-autologin", existing.winGroupMailAutoLogin !== false)
     };
     const result = await ipcRenderer.invoke("save-user-settings", settings);
     if (result && result.success) {
@@ -4843,6 +4883,8 @@ async function saveUserSettingsUI() {
         onWinGroupRefreshIntervalChange();
       }
       startQuickAppStatusCheck();
+      // Mail ayarları değişmiş olabilir — IMAP polling'i yeniden başlat
+      ipcRenderer.invoke("wingroup-mail-restart-polling").catch(e => console.warn("Mail polling restart hatası:", e));
     } else {
       showNotification("Hata: " + (result ? result.error : "Bilinmeyen hata"), "danger");
     }
@@ -10265,6 +10307,210 @@ window.checkSingleWinGroupTicketDetail = checkSingleWinGroupTicketDetail;
 
 
 /* ==========================================================================
+   WIN GRUP MAİL (Roundcube / cPanel WebMail) — UI FONKSİYONLARI
+   CRITICAL: Bu bloğu silme veya sadeleştirme.
+   ========================================================================== */
+
+let winGroupMailWebviewInitialized = false;
+
+function getWinGroupMailWebview() {
+  return document.getElementById('wingroup-mail-webview');
+}
+
+function updateWinGroupMailUnreadBadge(count) {
+  const badge = document.getElementById('wingroup-mail-badge');
+  if (!badge) return;
+  if (count > 0) {
+    badge.style.display = 'inline-block';
+    badge.textContent = count > 99 ? '99+' : String(count);
+  } else {
+    badge.style.display = 'none';
+    badge.textContent = '0';
+  }
+}
+
+// IPC listener: main process'ten gelen okunmamış sayı güncellemeleri
+ipcRenderer.on('wingroup-mail-unread-count', (event, { count, isNew }) => {
+  updateWinGroupMailUnreadBadge(count);
+  if (isNew && count > 0) {
+    showNotification(`📬 ${count} okunmamış Win Grup mailiniz var!`, 'info');
+    if (typeof playWinGroupAlertSound === 'function') playWinGroupAlertSound();
+  }
+});
+
+async function initWinGroupMailPage() {
+  const webview = getWinGroupMailWebview();
+  if (!webview) return;
+
+  // Webview henüz URL yüklenmemişse Roundcube'u aç
+  const currentSrc = webview.getAttribute('src') || '';
+  if (currentSrc === 'about:blank' || !currentSrc.includes('dns-wingrupbroker')) {
+    webview.setAttribute('src', 'https://webmail.dns-wingrupbroker.com/');
+  }
+
+  if (!winGroupMailWebviewInitialized) {
+    winGroupMailWebviewInitialized = true;
+
+    webview.addEventListener('did-start-loading', () => {
+      const statusEl = document.getElementById('wingroup-mail-status-text');
+      if (statusEl) statusEl.textContent = 'Yükleniyor...';
+    });
+
+    webview.addEventListener('did-stop-loading', () => {
+      const statusEl = document.getElementById('wingroup-mail-status-text');
+      if (statusEl) statusEl.textContent = '';
+    });
+
+    webview.addEventListener('did-navigate', (e) => {
+      // Roundcube giriş sayfasına yönlendirme olduysa otomatik giriş dene
+      if (e.url && e.url.includes('webmail.dns-wingrupbroker.com') && !e.url.includes('_task=mail')) {
+        setTimeout(() => runWinGroupMailAutoLogin(true), 800);
+      }
+    });
+
+    webview.addEventListener('did-fail-load', (e) => {
+      if (e.errorCode === -3 || e.errorCode === -2) return; // sessiz geç (abort/cancel)
+      const statusEl = document.getElementById('wingroup-mail-status-text');
+      if (statusEl) statusEl.textContent = `⚠ Yükleme hatası (${e.errorCode})`;
+    });
+  }
+
+  // Ayarlarda otomatik giriş aktifse yüklendiğinde giriş yap
+  try {
+    const settings = await ipcRenderer.invoke('get-user-settings');
+    if (settings && settings.winGroupMailAutoLogin && settings.winGroupMailUsername && settings.winGroupMailPassword) {
+      setTimeout(() => runWinGroupMailAutoLogin(true), 1500);
+    }
+  } catch (err) {
+    console.warn('[WinGroupMail] Ayar okuma hatası:', err);
+  }
+}
+
+async function runWinGroupMailAutoLogin(isSilent = false) {
+  const webview = getWinGroupMailWebview();
+  if (!webview) return;
+
+  let settings;
+  try {
+    settings = await ipcRenderer.invoke('get-user-settings');
+  } catch (err) {
+    if (!isSilent) showNotification('Mail ayarları okunamadı.', 'error');
+    return;
+  }
+
+  const username = settings && settings.winGroupMailUsername;
+  const password = settings && settings.winGroupMailPassword;
+
+  if (!username || !password) {
+    if (!isSilent) showNotification('Win Grup Mail kullanıcı adı ve şifresi girilmemiş. Ayarları kontrol edin.', 'warning');
+    return;
+  }
+
+  const loginBtn = document.getElementById('btn-wingroup-mail-login');
+  if (loginBtn) { loginBtn.disabled = true; loginBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Giriş...'; }
+
+  try {
+    // Roundcube login sayfasına git
+    const currentUrl = webview.getURL ? webview.getURL() : '';
+    if (!currentUrl.includes('webmail.dns-wingrupbroker.com')) {
+      webview.loadURL('https://webmail.dns-wingrupbroker.com/');
+      await new Promise(r => setTimeout(r, 2500));
+    }
+
+    // Giriş formu alanlarına doldur ve submit et
+    await webview.executeJavaScript(`
+      (function() {
+        try {
+          const userInput = document.getElementById('rcmloginuser') || document.querySelector('input[name="_user"]') || document.querySelector('input[type="text"]');
+          const passInput = document.getElementById('rcmloginpwd') || document.querySelector('input[name="_pass"]') || document.querySelector('input[type="password"]');
+          if (!userInput || !passInput) return 'no_form';
+          userInput.value = ${JSON.stringify(username)};
+          passInput.value = ${JSON.stringify(password)};
+          const form = document.getElementById('rcmloginform') || userInput.closest('form');
+          if (form) { form.submit(); return 'submitted'; }
+          const btn = document.querySelector('button[type="submit"], input[type="submit"]');
+          if (btn) { btn.click(); return 'clicked'; }
+          return 'no_submit';
+        } catch(e) { return 'error:' + e.message; }
+      })()
+    `).then(result => {
+      if (!isSilent) {
+        if (result === 'submitted' || result === 'clicked') {
+          showNotification('✓ Win Grup Mail girişi yapılıyor...', 'success');
+        } else if (result === 'no_form') {
+          showNotification('Giriş formu bulunamadı. Roundcube sayfasında olduğunuzdan emin olun.', 'warning');
+        }
+      }
+    }).catch(err => {
+      if (!isSilent) showNotification('Giriş scripti çalıştırılamadı: ' + err.message, 'error');
+    });
+  } catch (err) {
+    if (!isSilent) showNotification('Otomatik giriş başarısız: ' + err.message, 'error');
+  } finally {
+    if (loginBtn) {
+      loginBtn.disabled = false;
+      loginBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket me-1"></i>Giriş Yap';
+    }
+  }
+}
+
+function winGroupMailBack() {
+  const wv = getWinGroupMailWebview();
+  if (wv && wv.canGoBack && wv.canGoBack()) wv.goBack();
+}
+
+function winGroupMailForward() {
+  const wv = getWinGroupMailWebview();
+  if (wv && wv.canGoForward && wv.canGoForward()) wv.goForward();
+}
+
+function winGroupMailReload() {
+  const wv = getWinGroupMailWebview();
+  if (wv) wv.reload();
+}
+
+function winGroupMailGoInbox() {
+  const wv = getWinGroupMailWebview();
+  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=INBOX');
+}
+
+async function manualCheckWinGroupMail() {
+  try {
+    showNotification('📬 Okunmamış mail sayısı kontrol ediliyor...', 'info');
+    const result = await ipcRenderer.invoke('wingroup-mail-check-unread');
+    if (result && result.success) {
+      updateWinGroupMailUnreadBadge(result.count);
+      showNotification(`📬 ${result.count} okunmamış mail bulundu.`, result.count > 0 ? 'warning' : 'success');
+    } else {
+      showNotification('Mail sayısı alınamadı. IMAP sunucusu veya bilgiler kontrol edilmeli.', 'error');
+    }
+  } catch (err) {
+    showNotification('Mail kontrol hatası: ' + err.message, 'error');
+  }
+}
+
+function toggleWinGroupMailPasswordVisibility(btn) {
+  const passEl = document.getElementById('user-wingroup-mail-password');
+  if (!passEl || !btn) return;
+  const isHidden = passEl.type === 'password';
+  passEl.type = isHidden ? 'text' : 'password';
+  const icon = btn.querySelector('i');
+  if (icon) icon.className = isHidden ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+}
+
+// Bind to window context
+window.initWinGroupMailPage = initWinGroupMailPage;
+window.runWinGroupMailAutoLogin = runWinGroupMailAutoLogin;
+window.winGroupMailBack = winGroupMailBack;
+window.winGroupMailForward = winGroupMailForward;
+window.winGroupMailReload = winGroupMailReload;
+window.winGroupMailGoInbox = winGroupMailGoInbox;
+window.manualCheckWinGroupMail = manualCheckWinGroupMail;
+window.toggleWinGroupMailPasswordVisibility = toggleWinGroupMailPasswordVisibility;
+window.updateWinGroupMailUnreadBadge = updateWinGroupMailUnreadBadge;
+
+
+/* ==========================================================================
    MENU BADGES FOR NEW / INCOMPLETE SETTINGS
    ========================================================================== */
 
@@ -10308,20 +10554,24 @@ async function updateMenuBadgesUI() {
     const doganiumMissing = isTimurlar && (!settings.doganiumUser || !settings.doganiumPass);
     setMenuBadge("menu-doganium-settings", doganiumMissing, "Eksik");
 
+    // 3. Win Grup Mail
+    const mailMissing = isTimurlar && (!settings.winGroupMailUsername || !settings.winGroupMailPassword);
+    setMenuBadge("menu-wingroup-mail", mailMissing, "Yeni");
+
 
 
     // 4. Kullanıcı Ayarları (Win Grup veya ADA PBS eksikse)
     const adaPbsMissing = isTimurlar && (!settings.adaPbsUsername || !settings.adaPbsPassword);
-    const userSettingsMissing = winGroupMissing || adaPbsMissing;
-    setMenuBadge("menu-user-settings", userSettingsMissing, winGroupMissing ? "Yeni" : "Eksik");
+    const userSettingsMissing = winGroupMissing || adaPbsMissing || mailMissing;
+    setMenuBadge("menu-user-settings", userSettingsMissing, winGroupMissing ? "Yeni" : (mailMissing ? "Yeni" : "Eksik"));
 
     // 5. Tramer Ayarları
     const tramerMissing = !tramerSettings.username || !tramerSettings.password;
     setMenuBadge("menu-tramer-settings", tramerMissing, "Eksik");
 
     // 6. Ana Ayarlar Menüsü Header Badge
-    const parentSettingsMissing = winGroupMissing || doganiumMissing || userSettingsMissing || tramerMissing;
-    setMenuBadge("menu-settings-parent", parentSettingsMissing, winGroupMissing ? "Yeni" : "Eksik");
+    const parentSettingsMissing = winGroupMissing || doganiumMissing || userSettingsMissing || tramerMissing || mailMissing;
+    setMenuBadge("menu-settings-parent", parentSettingsMissing, (winGroupMissing || mailMissing) ? "Yeni" : "Eksik");
 
   } catch (err) {
     console.error("updateMenuBadgesUI error:", err);

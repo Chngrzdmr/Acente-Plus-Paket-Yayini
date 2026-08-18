@@ -12,6 +12,8 @@ const { PDFDocument } = require('pdf-lib');
 const { decryptPDF, isEncrypted } = require('@pdfsmaller/pdf-decrypt');
 const os = require('os');
 const { execFile } = require('child_process');
+let ImapFlow;
+try { ImapFlow = require('imapflow').ImapFlow; } catch (e) { log.warn('[WinGroupMail] imapflow yüklenemedi:', e.message); }
 
 if (process.platform === 'win32') {
     app.setAppUserModelId('com.acenteplus.app');
@@ -311,6 +313,14 @@ function readUserSettings() {
         winGroupAutoLogin: settings.winGroupAutoLogin === true,
         winGroupRefreshInterval: settings.winGroupRefreshInterval !== undefined ? settings.winGroupRefreshInterval : 5,
         winGroupSound: settings.winGroupSound || "chime",
+
+        // Win Grup Mail (Roundcube/cPanel WebMail)
+        winGroupMailUsername: settings.winGroupMailUsername || "",
+        winGroupMailPassword: settings.winGroupMailPassword || "",
+        winGroupMailImapHost: settings.winGroupMailImapHost || "mail.dns-wingrupbroker.com",
+        winGroupMailImapPort: settings.winGroupMailImapPort !== undefined ? settings.winGroupMailImapPort : 993,
+        winGroupMailCheckInterval: settings.winGroupMailCheckInterval !== undefined ? settings.winGroupMailCheckInterval : 3,
+        winGroupMailAutoLogin: settings.winGroupMailAutoLogin !== false,
         ...settings
     };
 }
@@ -1400,7 +1410,9 @@ function createMainWindow() {
 }
 
 
-app.disableHardwareAcceleration();
+// Donanım ivmelenmesini (Hardware Acceleration) aktif bırakıyoruz.
+// CPU üzerine binen render, CSS ve webview yükünü GPU'ya devrederek bilgisayar kasılmasını engeller.
+// app.disableHardwareAcceleration();
 
 const { writableUserData, cacheDir } = ensureWritablePaths();
 
@@ -1418,6 +1430,7 @@ app.whenReady().then(() => {
     tray = new Tray(path.join(__dirname, 'assets', 'icon.ico'));
     tray.setToolTip('Acente Plus');
     updateTrayMenu();
+    setupAutoRamCleanerScheduler();
 
     tray.on('click', () => {
         if (mainWindow) {
@@ -2235,47 +2248,13 @@ async function cleanRamMemoryInternal() {
         log.warn('WebContents memory trim error:', e.message);
     }
 
-    // 3. Native Windows Working Set Trim via PowerShell (EmptyWorkingSet Win32 API)
-    if (process.platform === 'win32') {
-        try {
-            const psScript = [
-                'Add-Type -TypeDefinition @"',
-                'using System;',
-                'using System.Diagnostics;',
-                'using System.Runtime.InteropServices;',
-                'public class KokpitRamOptimizer {',
-                '    [DllImport("psapi.dll")]',
-                '    public static extern bool EmptyWorkingSet(IntPtr hProcess);',
-                '    public static void Optimize() {',
-                '        Process current = Process.GetCurrentProcess();',
-                '        foreach (Process p in Process.GetProcesses()) {',
-                '            try {',
-                '                if (!p.HasExited && p.WorkingSet64 > 15000000) {',
-                '                    EmptyWorkingSet(p.Handle);',
-                '                }',
-                '            } catch {}',
-                '        }',
-                '    }',
-                '}',
-                '"@',
-                '[KokpitRamOptimizer]::Optimize()'
-            ].join('\n');
-
-            const tmpPsFile = path.join(os.tmpdir(), 'kokpit_ram_opt_' + Date.now() + '.ps1');
-            fs.writeFileSync(tmpPsFile, psScript, 'utf8');
-
-            await new Promise((resolve) => {
-                execFile('powershell.exe', ['-ExecutionPolicy', 'Bypass', '-NonInteractive', '-File', tmpPsFile], (err) => {
-                    try { fs.unlinkSync(tmpPsFile); } catch (_) {}
-                    if (err) {
-                        log.warn('RAM optimizer powershell error:', err.message);
-                    }
-                    resolve();
-                });
-            });
-        } catch (err) {
-            log.warn('RAM optimizer script error:', err.message);
+    // 3. Lightweight Memory Optimization (PowerShell C# spawn kaldırıldı - CPU sıçraması engellendi)
+    try {
+        if (process.platform === 'win32' && global.gc) {
+            global.gc();
         }
+    } catch (err) {
+        log.warn('RAM optimizer lightweight gc error:', err.message);
     }
 
     const afterFree = os.freemem();
@@ -2464,6 +2443,14 @@ ipcMain.handle('get-user-settings', async () => {
     settings.winGroupAutoLogin = settings.winGroupAutoLogin === true;
     settings.winGroupRefreshInterval = settings.winGroupRefreshInterval !== undefined ? settings.winGroupRefreshInterval : 5;
     settings.winGroupSound = settings.winGroupSound || "chime";
+
+    // Win Grup Mail defaults
+    settings.winGroupMailUsername = settings.winGroupMailUsername || "";
+    settings.winGroupMailPassword = settings.winGroupMailPassword || "";
+    settings.winGroupMailImapHost = settings.winGroupMailImapHost || "mail.dns-wingrupbroker.com";
+    settings.winGroupMailImapPort = settings.winGroupMailImapPort !== undefined ? settings.winGroupMailImapPort : 993;
+    settings.winGroupMailCheckInterval = settings.winGroupMailCheckInterval !== undefined ? settings.winGroupMailCheckInterval : 3;
+    settings.winGroupMailAutoLogin = settings.winGroupMailAutoLogin !== false;
 
     return settings;
 });
@@ -5033,3 +5020,119 @@ function updateTrayMenu() {
     const contextMenu = Menu.buildFromTemplate(menuTemplate);
     tray.setContextMenu(contextMenu);
 }
+
+// ============================================================================
+// WIN GRUP MAİL (Roundcube / cPanel WebMail) — IMAP ARKA PLAN SERVİSİ
+// CRITICAL: Bu bloğu silme veya sadeleştirme.
+// IMAP polling servisi okunmamış mail sayısını arka planda kontrol eder ve
+// renderer'a 'wingroup-mail-unread-count' eventi gönderir.
+// ============================================================================
+
+let winGroupMailPollingTimer = null;
+let winGroupMailLastUnreadCount = -1;
+
+async function checkWinGroupMailUnreadCount() {
+    if (!ImapFlow) {
+        log.warn('[WinGroupMail] imapflow modülü mevcut değil, IMAP kontrol atlandı.');
+        return 0;
+    }
+    const settings = readUserSettings();
+    const username = settings.winGroupMailUsername;
+    const password = settings.winGroupMailPassword;
+    const host = settings.winGroupMailImapHost || 'mail.dns-wingrupbroker.com';
+    const port = settings.winGroupMailImapPort || 993;
+
+    if (!username || !password) return 0;
+
+    let client;
+    try {
+        client = new ImapFlow({
+            host,
+            port,
+            secure: true,
+            auth: { user: username, pass: password },
+            logger: false,
+            tls: { rejectUnauthorized: false }
+        });
+        await client.connect();
+        const status = await client.status('INBOX', { unseen: true });
+        await client.logout();
+        return status.unseen || 0;
+    } catch (err) {
+        log.warn('[WinGroupMail] IMAP kontrol hatası:', err.message);
+        try { if (client) await client.logout(); } catch (_) {}
+        return -1; // hata kodu
+    }
+}
+
+function startWinGroupMailPolling() {
+    if (winGroupMailPollingTimer) {
+        clearInterval(winGroupMailPollingTimer);
+        winGroupMailPollingTimer = null;
+    }
+    const settings = readUserSettings();
+    if (!settings.winGroupMailUsername || !settings.winGroupMailPassword) {
+        log.info('[WinGroupMail] Kullanıcı adı/şifre tanımlı değil, polling başlatılmadı.');
+        return;
+    }
+    const intervalMs = Math.max(1, settings.winGroupMailCheckInterval || 3) * 60 * 1000;
+
+    const poll = async () => {
+        const count = await checkWinGroupMailUnreadCount();
+        if (count < 0) return; // hata varsa sessiz geç
+        const isNew = count > winGroupMailLastUnreadCount && winGroupMailLastUnreadCount >= 0;
+        winGroupMailLastUnreadCount = count;
+        if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+            mainWindow.webContents.send('wingroup-mail-unread-count', { count, isNew });
+        }
+    };
+
+    // İlk kontrol 5 saniye sonra, sonrası interval
+    setTimeout(poll, 5000);
+    winGroupMailPollingTimer = setInterval(poll, intervalMs);
+    log.info(`[WinGroupMail] Polling başlatıldı, her ${settings.winGroupMailCheckInterval || 3} dakikada.`);
+}
+
+function stopWinGroupMailPolling() {
+    if (winGroupMailPollingTimer) {
+        clearInterval(winGroupMailPollingTimer);
+        winGroupMailPollingTimer = null;
+    }
+    log.info('[WinGroupMail] Polling durduruldu.');
+}
+
+// IPC: Anlık okunmamış sayı sorgula (renderer tarafından manuel tetiklenebilir)
+ipcMain.handle('wingroup-mail-check-unread', async () => {
+    try {
+        const count = await checkWinGroupMailUnreadCount();
+        if (count >= 0) winGroupMailLastUnreadCount = count;
+        return { success: true, count: count < 0 ? 0 : count };
+    } catch (err) {
+        return { success: false, error: err.message, count: 0 };
+    }
+});
+
+// IPC: Polling'i yeniden başlat (ayarlar kaydedilince çağrılır)
+ipcMain.handle('wingroup-mail-restart-polling', async () => {
+    try {
+        winGroupMailLastUnreadCount = -1;
+        startWinGroupMailPolling();
+        return { success: true };
+    } catch (err) {
+        return { success: false, error: err.message };
+    }
+});
+
+// IPC: Polling'i durdur
+ipcMain.handle('wingroup-mail-stop-polling', async () => {
+    stopWinGroupMailPolling();
+    return { success: true };
+});
+
+// Uygulama hazır olduğunda polling'i başlat (app.on('ready') tetiklendiğinde app.whenReady promise çözülmüş olur)
+app.whenReady().then(() => {
+    setTimeout(() => {
+        startWinGroupMailPolling();
+    }, 8000); // Uygulama tam açıldıktan 8 saniye sonra başlat
+});
+

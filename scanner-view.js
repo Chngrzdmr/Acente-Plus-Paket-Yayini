@@ -203,47 +203,134 @@ function clearScanner() {
     updateScannerTransferButton();
 }
 
-// Köşe Yakalama (Verdiğin kodun optimize hali)
+// CRITICAL: DO NOT SIMPLIFY — Akıllı 3 aşamalı belge tespiti.
+// Ruhsat arka plandan (koyu zemin / açık belge) gerçek köşeleri yakalar.
+// İç bölmelerin seçilmesini önlemek için RETR_EXTERNAL + skor filtresi kullanılır.
 function autoDetectCorners() {
-  let src = cv.imread(scannerImg);
-  let gray = new cv.Mat(),
-    blurred = new cv.Mat(),
-    thresh = new cv.Mat();
-  cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-  cv.GaussianBlur(gray, blurred, new cv.Size(11, 11), 0);
-  cv.adaptiveThreshold(
-    blurred,
-    thresh,
-    255,
-    cv.ADAPTIVE_THRESH_GAUSSIAN_C,
-    cv.THRESH_BINARY_INV,
-    11,
-    2,
-  );
+  const imgW = scannerImg.width;
+  const imgH = scannerImg.height;
+  const totalArea = imgW * imgH;
 
-  let contours = new cv.MatVector(),
-    hierarchy = new cv.Mat();
-  cv.findContours(
-    thresh,
-    contours,
-    hierarchy,
-    cv.RETR_LIST,
-    cv.CHAIN_APPROX_SIMPLE,
-  );
+  let src = cv.imread(scannerImg);
+  let gray = new cv.Mat();
+  let blurred = new cv.Mat();
+  cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+  cv.GaussianBlur(gray, blurred, new cv.Size(7, 7), 0);
 
   allDetectedRects = [];
   currentRectIndex = 0;
 
+  // ── Aşama 1: Otsu global threshold (koyu zemin / açık belge ayrımı) ──────
+  // Bu yaklaşım ruhsatın arka plandan net ayrılmasını sağlar.
+  // Adaptif threshold'dan farkı: iç çizgileri kontur YAPMAZ.
+  let otsuThresh = new cv.Mat();
+  cv.threshold(blurred, otsuThresh, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+
+  // Morfolojik kapama: küçük delikleri kapatarak belgeyi sağlamlaştır
+  let kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(9, 9));
+  let closed = new cv.Mat();
+  cv.morphologyEx(otsuThresh, closed, cv.MORPH_CLOSE, kernel);
+  kernel.delete();
+
+  _extractDocumentContours(closed, totalArea, 'otsu');
+  closed.delete();
+  otsuThresh.delete();
+
+  // ── Aşama 2: Eğer Otsu iyi sonuç vermediyse — Canny edge yedek ───────────
+  if (!_hasBestDocumentCandidate(totalArea)) {
+    let cannyEdges = new cv.Mat();
+    cv.Canny(blurred, cannyEdges, 50, 150);
+
+    // Dilation: edge hatlarını birleştir
+    let dKernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+    let dilated = new cv.Mat();
+    cv.dilate(cannyEdges, dilated, dKernel);
+    dKernel.delete();
+    cannyEdges.delete();
+
+    _extractDocumentContours(dilated, totalArea, 'canny');
+    dilated.delete();
+  }
+
+  // ── Aşama 3: Adaptif threshold yedek (eski yöntem, son çare) ─────────────
+  if (!_hasBestDocumentCandidate(totalArea)) {
+    let adaptThresh = new cv.Mat();
+    cv.adaptiveThreshold(blurred, adaptThresh, 255,
+      cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 11, 2);
+    _extractDocumentContours(adaptThresh, totalArea, 'adaptive');
+    adaptThresh.delete();
+  }
+
+  // ── Sıralama: En iyi belge adayını öne al ────────────────────────────────
+  // Skor = Alan büyüklüğü × konveksite × aspect-ratio uyumu
+  allDetectedRects.sort((a, b) => b.score - a.score);
+
+  // ── Çift sayfa birleştirme: Ruhsat açık kitap gibi 2 sayfa olabilir ───────
+  // İki komşu/benzer sayfa bulunursa birleştirilmiş seçim en öne eklenir.
+  _tryMergeAdjacentPages(totalArea);
+
+  if (allDetectedRects.length > 0) {
+    scannerCorners = allDetectedRects[0].pts;
+  } else {
+    scannerCorners = [
+      { x: imgW * 0.05, y: imgH * 0.05 },
+      { x: imgW * 0.95, y: imgH * 0.05 },
+      { x: imgW * 0.95, y: imgH * 0.95 },
+      { x: imgW * 0.05, y: imgH * 0.95 },
+    ];
+  }
+
+  updateScannerMidPoints();
+  src.delete();
+  gray.delete();
+  blurred.delete();
+}
+
+// Verilen binary mask üzerinde kontur bulup allDetectedRects'e ekler
+function _extractDocumentContours(mask, totalArea, source) {
+  const imgW = scannerImg.width;
+  const imgH = scannerImg.height;
+
+  let contours = new cv.MatVector();
+  let hierarchy = new cv.Mat();
+  // RETR_EXTERNAL: sadece en dış konturlar → iç bölmeler YOK SAYILIR
+  cv.findContours(mask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
   for (let i = 0; i < contours.size(); ++i) {
     let cnt = contours.get(i);
     let area = cv.contourArea(cnt);
-    if (area > 5000) {
-      let hull = new cv.Mat();
-      cv.convexHull(cnt, hull);
+
+    // Çok küçük (<= görüntünün %2'si) ve çok büyük (>= %99'u) alanları atla
+    if (area < totalArea * 0.02 || area > totalArea * 0.99) {
+      cnt.delete();
+      continue;
+    }
+
+    // Border-proximity filtresi: 3+ kenara dokunan konturlar arka plandır
+    // (pencere çerçevesi, masa yüzeyi vb.) — ruhsat kenarda olmaz
+    const br = cv.boundingRect(cnt);
+    const bm = 0.04; // %4 kenar marjı
+    const touchesT = br.y                    < imgH * bm;
+    const touchesB = (br.y + br.height)      > imgH * (1 - bm);
+    const touchesL = br.x                    < imgW * bm;
+    const touchesR = (br.x + br.width)       > imgW * (1 - bm);
+    const touchCount = [touchesT, touchesB, touchesL, touchesR].filter(Boolean).length;
+    if (touchCount >= 3) {
+      cnt.delete();
+      continue;
+    }
+
+    let hull = new cv.Mat();
+    cv.convexHull(cnt, hull);
+    const hullArea = cv.contourArea(hull);
+    const convexity = hullArea > 0 ? area / hullArea : 0;
+
+    // Birden fazla epsilon ile dene — belge biraz bükülmüş olabilir
+    const epsilons = [0.02, 0.03, 0.04, 0.06];
+    for (const eps of epsilons) {
       let approx = new cv.Mat();
-      // Tolerance increased to 0.04 to be more forgiving for bent documents
-      cv.approxPolyDP(hull, approx, 0.04 * cv.arcLength(hull, true), true);
-      
+      cv.approxPolyDP(hull, approx, eps * cv.arcLength(hull, true), true);
+
       if (approx.rows === 4) {
         let pts = [];
         for (let j = 0; j < 4; j++) {
@@ -252,38 +339,169 @@ function autoDetectCorners() {
             y: approx.data32S[j * 2 + 1],
           });
         }
-        allDetectedRects.push({
-          area: area,
-          pts: orderPoints(pts)
+        const ordered = orderPoints(pts);
+
+        // Aspect ratio filtresi: makul bir dikdörtgen (0.3 – 3.5 arası oran)
+        const w = Math.hypot(ordered[1].x - ordered[0].x, ordered[1].y - ordered[0].y);
+        const h = Math.hypot(ordered[3].x - ordered[0].x, ordered[3].y - ordered[0].y);
+        const aspect = w > 0 && h > 0 ? Math.max(w, h) / Math.min(w, h) : 99;
+        if (aspect > 3.5 || aspect < 0.3) {
+          approx.delete();
+          continue;
+        }
+
+        // Skor hesapla: büyük, konveks ve uygun oranlı belgeler öne çıkar
+        const areaNorm = area / totalArea;          // 0-1
+        const aspectScore = 1 - Math.abs(aspect - 1.41) / 3; // A4'e yakınlık
+        const score = areaNorm * 0.7 + convexity * 0.2 + Math.max(0, aspectScore) * 0.1;
+
+        // Aynı kontur birden fazla epsilon ile eklenmemesi için kontrol
+        const isDuplicate = allDetectedRects.some(r => {
+          const d0 = Math.hypot(r.pts[0].x - ordered[0].x, r.pts[0].y - ordered[0].y);
+          return d0 < 20;
         });
+
+        if (!isDuplicate) {
+          allDetectedRects.push({ area, score, pts: ordered, source });
+        }
+        approx.delete();
+        break; // İlk geçerli epsilon yeterli
       }
-      hull.delete();
       approx.delete();
+    }
+    hull.delete();
+    cnt.delete();
+  }
+  contours.delete();
+  hierarchy.delete();
+}
+
+// Toplam alanın %20'sinden büyük ve makul skora sahip aday var mı?
+function _hasBestDocumentCandidate(totalArea) {
+  return allDetectedRects.some(r => r.area >= totalArea * 0.20 && r.score >= 0.3);
+}
+
+// CRITICAL: DO NOT REMOVE — Ruhsat çift sayfa birleştirme mantığı.
+// Açık kitap gibi fotoğraflanan ruhsatlarda iki yarı ayrı yakalanır.
+// Bu fonksiyon iki komşu/benzer dikdörtgeni tek seçime birleştirir ve
+// allDetectedRects listesinin BAŞINA ekler (varsayılan seçim olur).
+function _tryMergeAdjacentPages(totalArea) {
+  // En az 2 aday gerekli
+  if (allDetectedRects.length < 2) return;
+
+  const imgW = scannerImg.width;
+  const imgH = scannerImg.height;
+  // Fotoğrafın kısa kenar uzunluğu — mesafe eşiği için referans
+  const shortSide = Math.min(imgW, imgH);
+
+  // İlk 6 adayı karşılaştır (performans)
+  const candidates = allDetectedRects.slice(0, 6);
+
+  let bestMerge = null;
+  let bestMergeScore = -1;
+
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      const a = candidates[i];
+      const b = candidates[j];
+
+      // 1) Boyut benzerliği: ikisi de benzer büyüklükte olmalı (maks 3x fark)
+      const sizeRatio = Math.max(a.area, b.area) / Math.min(a.area, b.area);
+      if (sizeRatio > 3.0) continue;
+
+      // 2) Her iki sayfanın merkezi
+      const cA = {
+        x: (a.pts[0].x + a.pts[1].x + a.pts[2].x + a.pts[3].x) / 4,
+        y: (a.pts[0].y + a.pts[1].y + a.pts[2].y + a.pts[3].y) / 4,
+      };
+      const cB = {
+        x: (b.pts[0].x + b.pts[1].x + b.pts[2].x + b.pts[3].x) / 4,
+        y: (b.pts[0].y + b.pts[1].y + b.pts[2].y + b.pts[3].y) / 4,
+      };
+
+      // 3) Merkezler arası mesafe: kısa kenarın %80'inden az olmalı (komşu sayfalar)
+      const dist = Math.hypot(cA.x - cB.x, cA.y - cB.y);
+      if (dist > shortSide * 0.80) continue;
+
+      // 4) Sekiz noktanın Convex Hull'u → approxPolyDP ile sıkı 4 köşe
+      // (Eski min/max bounding box eğimli belgelerde çok büyük alan yaratıyordu)
+      const allPts = [...a.pts, ...b.pts];
+      const ptsFlat = allPts.flatMap(p => [Math.round(p.x), Math.round(p.y)]);
+      let ptsMat = cv.matFromArray(allPts.length, 1, cv.CV_32SC2, ptsFlat);
+      let hullMat = new cv.Mat();
+      cv.convexHull(ptsMat, hullMat, false, true); // returnPoints = true
+      const mergedArea = cv.contourArea(hullMat);
+
+      // Alan oranı kontrolü: birleşik hull alanı iki sayfanın toplamının
+      // 1.4 katından fazlaysa sayfalar gerçekten komşu değildir — atla
+      const sumAreas = a.area + b.area;
+      if (mergedArea > sumAreas * 1.4 || mergedArea > totalArea * 0.92) {
+        ptsMat.delete();
+        hullMat.delete();
+        continue;
+      }
+
+      // 5) Birleşik aspect ratio makul mu?
+      let approxMat = new cv.Mat();
+      cv.approxPolyDP(hullMat, approxMat, 0.05 * cv.arcLength(hullMat, true), true);
+
+      let mergedPts;
+      if (approxMat.rows === 4) {
+        mergedPts = [];
+        for (let k = 0; k < 4; k++) {
+          mergedPts.push({ x: approxMat.data32S[k * 2], y: approxMat.data32S[k * 2 + 1] });
+        }
+      } else {
+        // approxPolyDP 4 nokta veremezse genişletilmiş epsilon ile tekrar dene
+        approxMat.delete();
+        approxMat = new cv.Mat();
+        cv.approxPolyDP(hullMat, approxMat, 0.10 * cv.arcLength(hullMat, true), true);
+        if (approxMat.rows === 4) {
+          mergedPts = [];
+          for (let k = 0; k < 4; k++) {
+            mergedPts.push({ x: approxMat.data32S[k * 2], y: approxMat.data32S[k * 2 + 1] });
+          }
+        } else {
+          // Son çare: min/max bounding box (eski yöntem)
+          const xs = allPts.map(p => p.x);
+          const ys = allPts.map(p => p.y);
+          mergedPts = [
+            { x: Math.min(...xs), y: Math.min(...ys) },
+            { x: Math.max(...xs), y: Math.min(...ys) },
+            { x: Math.max(...xs), y: Math.max(...ys) },
+            { x: Math.min(...xs), y: Math.max(...ys) },
+          ];
+        }
+      }
+      ptsMat.delete();
+      hullMat.delete();
+      approxMat.delete();
+
+      const ordered = orderPoints(mergedPts);
+      const mW = Math.hypot(ordered[1].x - ordered[0].x, ordered[1].y - ordered[0].y);
+      const mH = Math.hypot(ordered[3].x - ordered[0].x, ordered[3].y - ordered[0].y);
+      const aspect = mW > 0 && mH > 0 ? Math.max(mW, mH) / Math.min(mW, mH) : 99;
+      if (aspect > 4.0 || aspect < 0.25) continue;
+
+      // 6) Merge skoru: iki sayfanın toplam alanı + birlik bonusu
+      const mergeScore = (a.score + b.score) + 0.5; // Birleşik seçime bonus
+
+      if (mergeScore > bestMergeScore) {
+        bestMergeScore = mergeScore;
+        bestMerge = {
+          area: mergedArea,
+          score: mergeScore,
+          source: 'merged-pages',
+          pts: ordered,
+        };
+      }
     }
   }
 
-  // Alanlarına göre büyükten küçüğe sırala (önce en dış çerçeve)
-  allDetectedRects.sort((a, b) => b.area - a.area);
-
-  if (allDetectedRects.length > 0) {
-    scannerCorners = allDetectedRects[0].pts;
-  } else {
-    const w = scannerImg.width,
-      h = scannerImg.height;
-    scannerCorners = [
-      { x: w * 0.1, y: h * 0.1 },
-      { x: w * 0.9, y: h * 0.1 },
-      { x: w * 0.9, y: h * 0.9 },
-      { x: w * 0.1, y: h * 0.9 },
-    ];
+  if (bestMerge) {
+    // Başa ekle → varsayılan seçim olarak gösterilir
+    allDetectedRects.unshift(bestMerge);
   }
-  updateScannerMidPoints();
-  src.delete();
-  gray.delete();
-  blurred.delete();
-  thresh.delete();
-  contours.delete();
-  hierarchy.delete();
 }
 
 function cycleScannerRect() {
