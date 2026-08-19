@@ -1767,11 +1767,13 @@ ipcMain.handle('select-pdf-files', async () => {
 
 function launchPdfExtractor() {
     const htmlPath = getPackagedResourcePath('pdf-extractor/index.html');
+    const absolutePath = path.resolve(htmlPath);
+    const fileUrl = 'file:///' + absolutePath.replace(/\\/g, '/');
     if (process.platform === 'win32') {
         // Windows'ta explorer.exe ve Shell.Application COM nesnesi kullanarak, 
         // yönetici yetkisinden standart kullanıcı seviyesine yetkiyi düşürüyoruz.
         // Bu sayede tarayıcıda sürükle-bırak (drag-drop) sorunsuz çalışır.
-        const psCommand = `(New-Object -ComObject Shell.Application).ShellExecute('explorer.exe', '"${htmlPath}"', '', 'open', 1)`;
+        const psCommand = `(New-Object -ComObject Shell.Application).ShellExecute('explorer.exe', '"${fileUrl}"', '', 'open', 1)`;
         execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psCommand], (err) => {
             if (err) {
                 log.error('Failed to launch PDF Extractor via ShellExecute:', err);
