@@ -10484,25 +10484,49 @@ function winGroupMailReload() {
   if (wv) wv.reload();
 }
 
-function winGroupMailGoInbox() {
+// Yardımcı: Roundcube içi navigasyon — CSRF sorununu önlemek için
+// rcmail.command() kullanır, yoksa login sayfasına yönlendirir (otomatik giriş tetikler)
+async function _winGroupMailNavigate(rcmailCmd, rcmailArg, fallbackUrl) {
   const wv = getWinGroupMailWebview();
-  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=INBOX');
+  if (!wv) return;
+  try {
+    const result = await wv.executeJavaScript(`
+      (function() {
+        if (typeof rcmail !== 'undefined' && typeof rcmail.command === 'function') {
+          rcmail.command(${JSON.stringify(rcmailCmd)}, ${JSON.stringify(rcmailArg || '')}, document.body);
+          return 'ok';
+        }
+        return 'no_rcmail';
+      })()
+    `);
+    if (result === 'no_rcmail') {
+      // Oturum yok — login sayfasına git ve ardından otomatik giriş dene
+      logWinGroupMailActivity('⚠ Oturum bulunamadı, giriş yapılıyor...');
+      wv.loadURL('https://webmail.dns-wingrupbroker.com/');
+      setTimeout(() => runWinGroupMailAutoLogin(true), 2000);
+    }
+  } catch (err) {
+    // executeJavaScript başarısız olduysa (webview henüz hazır değil)
+    wv.loadURL('https://webmail.dns-wingrupbroker.com/');
+  }
+}
+
+function winGroupMailGoInbox() {
+  _winGroupMailNavigate('list', 'INBOX');
 }
 
 function winGroupMailGoSent() {
-  const wv = getWinGroupMailWebview();
-  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=Sent');
+  _winGroupMailNavigate('list', 'Sent');
 }
 
 function winGroupMailGoCompose() {
-  const wv = getWinGroupMailWebview();
-  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_action=compose');
+  _winGroupMailNavigate('compose', '');
 }
 
 function winGroupMailGoJunk() {
-  const wv = getWinGroupMailWebview();
-  if (wv) wv.loadURL('https://webmail.dns-wingrupbroker.com/?_task=mail&_mbox=Junk');
+  _winGroupMailNavigate('list', 'Junk');
 }
+
 
 async function manualCheckWinGroupMail() {
   const checkBtn = document.getElementById('btn-wingroup-mail-check');

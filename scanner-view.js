@@ -1,4 +1,5 @@
-const { clipboard, ipcRenderer } = require('electron');
+const { clipboard } = require('electron');
+// Not: ipcRenderer app-ui.js'te global olarak tanımlıdır, burada tekrar tanımlanmaz.
 let scannerImg = new Image();
 let scannerCorners = [];
 let scannerMidPoints = [];
