@@ -5085,6 +5085,31 @@ function startWinGroupMailPolling() {
         if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
             mainWindow.webContents.send('wingroup-mail-unread-count', { count, isNew });
         }
+        // Yeni mail varsa OS tray bildirimi göster
+        if (isNew && count > 0) {
+            try {
+                const iconPath = path.join(__dirname, 'timurlarfilled_logo.png');
+                const notif = new Notification({
+                    title: '📬 Win Grup Mail',
+                    body: `${count} okunmamış mailiniz var! Kokpit'e geçmek için tıklayın.`,
+                    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+                    silent: false
+                });
+                notif.on('click', () => {
+                    try {
+                        if (mainWindow) {
+                            if (mainWindow.isMinimized()) mainWindow.restore();
+                            mainWindow.show();
+                            mainWindow.focus();
+                            mainWindow.webContents.send('tray-navigate-to', 'wingroup-mail');
+                        }
+                    } catch (e) { log.warn('[WinGroupMail] Bildirim tıklama hatası:', e); }
+                });
+                notif.show();
+            } catch (e) {
+                log.warn('[WinGroupMail] OS bildirimi gösterilemedi:', e.message);
+            }
+        }
     };
 
     // İlk kontrol 5 saniye sonra, sonrası interval

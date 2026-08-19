@@ -1759,6 +1759,8 @@ function switchView(view) {
       initWinGroupWebviewEvents();
       loadWinGroupTrackedTickets();
     }
+    // Menüdeki okunmamış badge'i sıfırla
+    resetWinGroupRequestBadge();
   }
   if (view === "wingroup-mail") {
     const mailPage = document.getElementById("wingroup-mail-page");
@@ -4080,6 +4082,13 @@ if (ipcRenderer && ipcRenderer.on) {
     } catch (e) {
       console.error("tray-doganium-platform handler error:", e);
     }
+  });
+
+  // Tray bildirimden gelen sayfa navigasyonu
+  ipcRenderer.on('tray-navigate-to', (event, view) => {
+    try {
+      if (view) switchView(view);
+    } catch (e) { console.error('tray-navigate-to handler error:', e); }
   });
 
   // POTUS tray event listeners
@@ -9994,8 +10003,9 @@ function triggerWinGroupStatusChangeNotification(ticket, oldStatus) {
   logWinGroupActivity(`<strong>#${ticket.id}</strong> ${isCompleted ? 'Sonuçlandı' : 'Durum Değişti'}: <span class="text-warning">${oldStatus}</span> ➔ <span class="text-success">${ticket.status}</span>`);
   showNotification(`[#${ticket.id}] ${msg}`, isCompleted ? "success" : "info");
 
-  // 1. Play Web Audio API sound
+  // 1. Play Web Audio API sound + Talep Takip menü badge artır
   playWinGroupAlertSound();
+  incrementWinGroupRequestBadge();
 
   // 2. Invoke Main Process Native Windows Toast Notification & IPC Audio
   if (typeof ipcRenderer !== "undefined") {
@@ -10305,6 +10315,43 @@ window.saveWinGroupTrackedTickets = saveWinGroupTrackedTickets;
 window.clearWinGroupTrackedTickets = clearWinGroupTrackedTickets;
 window.checkSingleWinGroupTicketDetail = checkSingleWinGroupTicketDetail;
 
+/* ---------- Talep Takip Menü Badge ---------- */
+let _winGroupRequestBadgeCount = 0;
+
+function incrementWinGroupRequestBadge() {
+  _winGroupRequestBadgeCount++;
+  _renderWinGroupRequestBadge();
+}
+
+function resetWinGroupRequestBadge() {
+  _winGroupRequestBadgeCount = 0;
+  _renderWinGroupRequestBadge();
+}
+
+function _renderWinGroupRequestBadge() {
+  // Menü li elemanının içindeki badge span'ını bul/oluştur
+  const menuLi = document.getElementById('menu-win-group-request');
+  if (!menuLi) return;
+  let badge = menuLi.querySelector('.wg-request-count-badge');
+  if (_winGroupRequestBadgeCount <= 0) {
+    if (badge) badge.style.display = 'none';
+    return;
+  }
+  if (!badge) {
+    // Badge ilk kez oluşturuluyor
+    const anchor = menuLi.querySelector('a span');
+    if (!anchor) return;
+    badge = document.createElement('span');
+    badge.className = 'wg-request-count-badge';
+    badge.style.cssText = 'background:#dc3545;color:#fff;border-radius:50px;font-size:0.6rem;font-weight:700;padding:1px 6px;margin-left:6px;min-width:18px;text-align:center;line-height:16px;display:inline-block;';
+    anchor.appendChild(badge);
+  }
+  badge.style.display = 'inline-block';
+  badge.textContent = _winGroupRequestBadgeCount > 99 ? '99+' : String(_winGroupRequestBadgeCount);
+}
+
+window.incrementWinGroupRequestBadge = incrementWinGroupRequestBadge;
+window.resetWinGroupRequestBadge = resetWinGroupRequestBadge;
 
 /* ==========================================================================
    WIN GRUP MAİL (Roundcube / cPanel WebMail) — UI FONKSİYONLARI
@@ -10516,7 +10563,8 @@ function winGroupMailGoInbox() {
 }
 
 function winGroupMailGoSent() {
-  _winGroupMailNavigate('list', 'Sent');
+  // cPanel/Dovecot IMAP: Sent klasörü INBOX.Sent namespace'indedir
+  _winGroupMailNavigate('list', 'INBOX.Sent');
 }
 
 function winGroupMailGoCompose() {
@@ -10524,7 +10572,8 @@ function winGroupMailGoCompose() {
 }
 
 function winGroupMailGoJunk() {
-  _winGroupMailNavigate('list', 'Junk');
+  // cPanel/Dovecot IMAP: Junk klasörü INBOX.Junk namespace'indedir
+  _winGroupMailNavigate('list', 'INBOX.Junk');
 }
 
 
