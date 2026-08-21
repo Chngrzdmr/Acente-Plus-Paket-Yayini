@@ -1,0 +1,2 @@
+- Doğanium aktarım ve Potus otomasyonlarında AutoIt kütüphanesi otomatik kayıt desteği eklendi.
+- Kurulum paketlerine tüm otomasyon betikleri ve gerekli DLL bağımlılıkları dahil edildi.

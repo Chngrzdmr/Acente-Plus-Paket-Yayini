@@ -658,11 +658,23 @@ async function loadTramerSettings() {
       if (dark) applyDarkToWebview(adaPbsWv);
       else removeDarkFromWebview(adaPbsWv);
     }
+    // Win Grup Talep Takip webview
+    const winGroupWv = document.getElementById("win-group-webview");
+    if (winGroupWv) {
+      if (dark) applyDarkToWebview(winGroupWv);
+      else removeDarkFromWebview(winGroupWv);
+    }
     // ANK GROUP Potus webview — NOT using dark reader (site has its own dark mode)
     // Sync via site's own #switchDark toggle instead
     setTimeout(() => {
       if (typeof window.__syncPotusDarkMode === "function") {
         window.__syncPotusDarkMode();
+      }
+    }, 500);
+    // Win Grup Mail (Roundcube) webview — sync dark/light mode
+    setTimeout(() => {
+      if (typeof window.__syncWinGroupMailDarkMode === "function") {
+        window.__syncWinGroupMailDarkMode();
       }
     }, 500);
   } catch (e) {
@@ -1758,6 +1770,13 @@ function switchView(view) {
       initWinGroupSplitter();
       initWinGroupWebviewEvents();
       loadWinGroupTrackedTickets();
+      const wv = document.getElementById("win-group-webview");
+      if (wv) {
+        ipcRenderer.invoke("get-tramer-settings").then(s => {
+          if (s && s.darkMode) applyDarkToWebview(wv);
+          else removeDarkFromWebview(wv);
+        }).catch(() => {});
+      }
     }
     // Menüdeki okunmamış badge'i sıfırla
     resetWinGroupRequestBadge();
@@ -1767,6 +1786,9 @@ function switchView(view) {
     if (mailPage) {
       mailPage.style.display = "flex";
       initWinGroupMailPage();
+      if (typeof window.__syncWinGroupMailDarkMode === "function") {
+        window.__syncWinGroupMailDarkMode();
+      }
     }
   }
   if (view === "araclar") {
@@ -4299,10 +4321,24 @@ function toggleDarkMode() {
         else removeDarkFromWebview(adaPbsWv);
       }
 
+      // Win Grup Talep Takip webview dark mode
+      const winGroupWv = document.getElementById("win-group-webview");
+      if (winGroupWv) {
+        if (settings.darkMode) applyDarkToWebview(winGroupWv);
+        else removeDarkFromWebview(winGroupWv);
+      }
+
       // ANK GROUP Potus — sync site's own dark mode switch
       setTimeout(() => {
         if (typeof window.__syncPotusDarkMode === "function") {
           window.__syncPotusDarkMode();
+        }
+      }, 400);
+
+      // Win Grup Mail (Roundcube) — sync dark/light mode
+      setTimeout(() => {
+        if (typeof window.__syncWinGroupMailDarkMode === "function") {
+          window.__syncWinGroupMailDarkMode();
         }
       }, 400);
 
@@ -6860,6 +6896,145 @@ function initializeApp() {
     }
   } catch (err) {
     console.error("initializeApp: Potus webview setup failed:", err);
+  }
+
+  // Win Grup Talep Takip Webview — dark mode: sayfa yüklendiğinde dark mode aktifse uygula
+  try {
+    const winGroupWv = document.getElementById("win-group-webview");
+    if (winGroupWv) {
+      const applyWinGroupDark = async () => {
+        try {
+          const settings = await ipcRenderer.invoke("get-tramer-settings");
+          if (settings && settings.darkMode) {
+            applyDarkToWebview(winGroupWv);
+          }
+        } catch (e) {
+          console.error("Win Grup webview dark mode apply error:", e);
+        }
+      };
+      winGroupWv.addEventListener("dom-ready", applyWinGroupDark);
+      winGroupWv.addEventListener("did-finish-load", applyWinGroupDark);
+    }
+  } catch (err) {
+    console.error("initializeApp: Win Grup webview dark mode setup failed:", err);
+  }
+
+  // Win Grup Mail (Roundcube) Webview — yerel Açık/Koyu Kip mod senkronizasyonu
+  const syncWinGroupMailDarkMode = async () => {
+    try {
+      const mailWv = document.getElementById("wingroup-mail-webview");
+      if (!mailWv || (typeof mailWv.isDestroyed === "function" && mailWv.isDestroyed())) return;
+      const tramerSettings = await ipcRenderer.invoke("get-tramer-settings");
+      const targetIsDark = Boolean(tramerSettings && tramerSettings.darkMode);
+
+      // Webmail içi DarkReader CSS'ini kaldır (varsa) — yalnızca sitenin kendi temasını kullan
+      removeDarkFromWebview(mailWv);
+
+      // Roundcube yerel "Açık Kip" / "Koyu Kip" anahtarını tetikleyen betik
+      const script = `
+        (function(targetIsDark) {
+          try {
+            var isCurrentlyDark = false;
+            if (document.documentElement.classList.contains('dark-mode') || 
+                document.documentElement.classList.contains('theme-dark') || 
+                document.documentElement.getAttribute('data-theme') === 'dark' || 
+                document.documentElement.getAttribute('data-color-mode') === 'dark' || 
+                document.body.classList.contains('dark-mode') || 
+                document.body.classList.contains('theme-dark')) {
+              isCurrentlyDark = true;
+            }
+
+            // 1. Yerel tema butonunu/anahtarını bul
+            var toggleBtn = document.querySelector('[data-action="theme-mode"]') ||
+                            document.querySelector('[data-action="switch-theme"]') ||
+                            document.querySelector('.theme-mode-switch') ||
+                            document.querySelector('.theme-switch') ||
+                            document.querySelector('#theme-switch') ||
+                            document.querySelector('#dark-mode-toggle') ||
+                            document.querySelector('.dark-mode-toggle');
+
+            // 2. Bulunamadıysa metin/title/aria-label ile "Kip", "Koyu", "Açık" geçen butonları ara
+            if (!toggleBtn) {
+              var candidates = document.querySelectorAll('a, button, input, div.btn, span.btn, li.nav-item, label');
+              for (var i = 0; i < candidates.length; i++) {
+                var el = candidates[i];
+                var txt = (el.innerText || el.textContent || el.getAttribute('title') || el.getAttribute('aria-label') || el.value || '').toLowerCase();
+                if (txt.includes('koyu kip') || txt.includes('açık kip') || txt.includes('koyu mod') || txt.includes('açık mod') || txt.includes('dark mode') || txt.includes('light mode') || txt.includes('karanlık mod')) {
+                  toggleBtn = el;
+                  break;
+                }
+              }
+            }
+
+            // 3. Durum uyuşmuyorsa yerel butonu tıklayarak / işaretleyerek değiştir
+            if (toggleBtn) {
+              if (toggleBtn.tagName === 'INPUT' && toggleBtn.type === 'checkbox') {
+                if (toggleBtn.checked !== targetIsDark) {
+                  toggleBtn.checked = targetIsDark;
+                  toggleBtn.dispatchEvent(new Event('change', {bubbles: true}));
+                  toggleBtn.dispatchEvent(new Event('click', {bubbles: true}));
+                }
+              } else {
+                if ((targetIsDark && !isCurrentlyDark) || (!targetIsDark && isCurrentlyDark)) {
+                  toggleBtn.click();
+                }
+              }
+            }
+
+            // 4. Roundcube rcmail çerezlerini ve yerel tema parametrelerini güncelle
+            if (typeof rcmail !== 'undefined') {
+              if (typeof rcmail.set_cookie === 'function') {
+                rcmail.set_cookie('color_mode', targetIsDark ? 'dark' : 'light');
+                rcmail.set_cookie('theme_mode', targetIsDark ? 'dark' : 'light');
+              }
+              if (typeof rcmail.command === 'function') {
+                try { rcmail.command('switch-theme', targetIsDark ? 'dark' : 'light'); } catch(e){}
+                try { rcmail.command('theme-mode', targetIsDark ? 'dark' : 'light'); } catch(e){}
+              }
+            }
+
+            // 5. Orijinal temanın data ve class özniteliklerini ayarla
+            if (document.documentElement) {
+              if (targetIsDark) {
+                document.documentElement.setAttribute('data-color-mode', 'dark');
+                document.documentElement.setAttribute('data-theme', 'dark');
+                document.documentElement.classList.add('dark-mode');
+              } else {
+                document.documentElement.removeAttribute('data-color-mode');
+                document.documentElement.removeAttribute('data-theme');
+                document.documentElement.classList.remove('dark-mode');
+              }
+            }
+            if (document.body) {
+              if (targetIsDark) {
+                document.body.classList.add('dark-mode');
+              } else {
+                document.body.classList.remove('dark-mode');
+              }
+            }
+
+            return 'synced-' + targetIsDark;
+          } catch(e) {
+            return 'error:' + e.message;
+          }
+        })(${targetIsDark})
+      `;
+
+      await mailWv.executeJavaScript(script).catch(() => {});
+    } catch (err) {
+      console.error("syncWinGroupMailDarkMode error:", err);
+    }
+  };
+  window.__syncWinGroupMailDarkMode = syncWinGroupMailDarkMode;
+
+  try {
+    const mailWv = document.getElementById("wingroup-mail-webview");
+    if (mailWv) {
+      mailWv.addEventListener("dom-ready", syncWinGroupMailDarkMode);
+      mailWv.addEventListener("did-finish-load", syncWinGroupMailDarkMode);
+    }
+  } catch (err) {
+    console.error("initializeApp: Win Grup Mail webview dark mode setup failed:", err);
   }
 
 
@@ -10435,6 +10610,11 @@ async function initWinGroupMailPage() {
 
   // Splitter başlat
   initWinGroupMailSplitter();
+
+  // Dark/Light mode senkronizasyonu
+  if (typeof window.__syncWinGroupMailDarkMode === "function") {
+    window.__syncWinGroupMailDarkMode();
+  }
 
   // Ayarlarda otomatik giriş aktifse yüklendiğinde giriş yap
   try {
