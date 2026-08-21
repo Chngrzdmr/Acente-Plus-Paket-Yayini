@@ -1,5 +1,8 @@
 // ==========================================================================
-// Acente Plus — PDF Policy Extractor Logic
+// Acente Plus — Poliçe No Çıkarıcı (PNÇ) Logic
+// CRITICAL / DO NOT MODIFY WITHOUT EXPLICIT USER APPROVAL
+// AGENTS.md PROTOCOL (RULE #2 & #7): PNÇ regex kuralları ve ayıklama mantığı dondurulmuştur.
+// Değişiklik öncesi kullanıcı onayı ZORUNLUDUR.
 // ==========================================================================
 
 // Global state

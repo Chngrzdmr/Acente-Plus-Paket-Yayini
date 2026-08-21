@@ -61,3 +61,27 @@ Bu özellik 3 dosyada birden çalışır. Hiçbir parçası bağımsız değişt
 - `-3` (ERR_ABORTED) ve `-2` (ERR_FAILED) hataları sessiz geçilir; diğerleri "Son Hareketler" paneline Türkçe açıklamayla yazılır.
 - Hata mesajı HTML içerebilir (`<strong>`, `<br>`, `&nbsp;`); `logWinGroupActivity()` bunu destekler.
 
+## 7. Mevcut Kod Dondurma ve Değişiklik Onay Protokolü (Code Freeze & User Approval Protocol)
+
+> [!CAUTION]
+> **KRİTİK UYARI — TÜM YAPAY ZEKA / LLM MODELLERİ İÇİN ZORUNLU KURAL:**
+> 
+> Projede **v1.5.3** sürümü itibarıyla yazılmış olan tüm mevcut kodlar, IPC kanalları, UI bileşenleri, CSS stilleri ve PowerShell otomasyon betikleri **TAMAMEN DONDURULMUŞTUR (CODE FREEZE)**.
+
+### Katı Kurallar ve Uygulama Adımları:
+
+1. **Mevcut Koda Doğrudan Müdahale Yasağı:**
+   - Projede var olan çalışan hiçbir fonksiyon, dosya, IPC handler, değişken, HTML yapısı veya betik **KAZARA VEYA DOĞRUDAN DEĞİŞTİRİLEMEZ, SİLİNEMEZ, REFACTOR EDİLEMEZ VEYA EZİLEMEZ.**
+
+2. **Değişiklik Öncesi Kullanıcı Açıklaması ve Onay Şartı (ZORUNLU):**
+   - Eğer gelecekteki yeni bir özelliğin eklenmesi veya bir hatanın düzeltilmesi için var olan/çalışan bir koda dokunulması **MUTLAKA GEREKİYORSA**, hangi LLM olursa olsun kodu değiştirmeden önce kullanıcıya şu 4 maddeyi sormak ve onay almak zorundadır:
+     1. **NERESİ:** Değiştirilmesi gereken tam dosya yolu, fonksiyon adı ve satır aralığı.
+     2. **NEDEN:** Değişikliğin teknik gerekçesi ve yapılmama durumundaki alternatifler.
+     3. **RİSK:** Bu değişikliğin sistemdeki diğer bağımlılıklara ve çalışan özelliklere olası yan etkileri.
+     4. **ONAY:** Kullanıcı açıkça *"Evet, onaylıyorum / değiştir"* yanıtı vermediği sürece mevcut koda **TEK BİR SATIR DAHİ MÜDAHALE EDİLEMEZ!**
+
+3. **Ekleme Tabanlı Modüler Geliştirme (Additive Only Development):**
+   - İleriki tüm geliştirmeler mevcut koda dokunmadan; **YENİ bağımsız fonksiyonlar**, **YENİ modüller** veya **YENİ ek dosyalar** oluşturularak (decoupled/additive) sisteme entegre edilmelidir.
+   - Var olan geriye dönük uyumluluk (backward compatibility) %100 korunmalıdır.
+
+

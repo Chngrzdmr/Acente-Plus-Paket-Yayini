@@ -1,3 +1,9 @@
+// ============================================================================
+// CRITICAL / DO NOT MODIFY WITHOUT EXPLICIT USER APPROVAL
+// AGENTS.md PROTOCOL (RULE #7): Projenin v1.5.3 itibarıyla tüm main.js IPC handler'ları
+// ve sistem mantıkları dondurulmuştur. Mevcut kodlarda değişiklik gerekiyorsa
+// kullanıcıya NERESİ ve NEDEN değiştirileceği sorulup ONAY alınmadan İŞLEM YAPILAMAZ.
+// ============================================================================
 const { app, BrowserWindow, ipcMain, globalShortcut, dialog, session, Tray, Menu, desktopCapturer, webContents, clipboard, shell, Notification } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');

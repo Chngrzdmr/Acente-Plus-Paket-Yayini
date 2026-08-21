@@ -4,6 +4,12 @@ param(
     [string]$targetTc
 )
 
+# ============================================================================
+# CRITICAL / DO NOT MODIFY WITHOUT EXPLICIT USER APPROVAL
+# AGENTS.md PROTOCOL (RULE #4 & #7): doganium-transfer.ps1 içerisindeki editCount, INSTANCE
+# tespit, Win32, AutoIt ve UIA fallback mantıkları dondurulmuştur. Değişiklik öncesi kullanıcı onayı ZORUNLUDUR.
+# ============================================================================
+
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 

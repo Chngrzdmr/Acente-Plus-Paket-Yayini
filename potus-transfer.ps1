@@ -4,6 +4,12 @@ param(
     [string]$targetTc
 )
 
+# ============================================================================
+# CRITICAL / DO NOT MODIFY WITHOUT EXPLICIT USER APPROVAL
+# AGENTS.md PROTOCOL (RULE #7): potus-transfer.ps1 otomasyon ve AutoIt/UIA aktarım
+# mantıkları dondurulmuştur. Değişiklik öncesi kullanıcı onayı ZORUNLUDUR.
+# ============================================================================
+
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 

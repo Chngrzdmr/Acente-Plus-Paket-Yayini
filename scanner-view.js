@@ -1,3 +1,8 @@
+// ============================================================================
+// CRITICAL / DO NOT MODIFY WITHOUT EXPLICIT USER APPROVAL
+// AGENTS.md PROTOCOL (RULE #7): scanner-view.js içerisindeki kırpma, döndürme ve OpenCV
+// mantıkları dondurulmuştur. Değişiklik öncesi kullanıcı onayı ZORUNLUDUR.
+// ============================================================================
 const { clipboard } = require('electron');
 // Not: ipcRenderer app-ui.js'te global olarak tanımlıdır, burada tekrar tanımlanmaz.
 let scannerImg = new Image();

@@ -1,3 +1,10 @@
+// ============================================================================
+// CRITICAL / DO NOT MODIFY WITHOUT EXPLICIT USER APPROVAL
+// AGENTS.md PROTOCOL (RULE #7): Projenin v1.5.3 itibarıyla tüm app-ui.js fonksiyonları,
+// DOM event listener'ları ve Win Grup mantıkları dondurulmuştur. Mevcut kodlarda
+// değişiklik gerekiyorsa kullanıcıya NERESİ ve NEDEN değiştirileceği sorulup ONAY
+// alınmadan TEK BİR SATIR dahi değiştirilemez. Yeni özellikler modüler eklenmelidir.
+// ============================================================================
 const { ipcRenderer, webUtils } = require("electron");
 
 // Expose appAPI to window for backward compatibility (e.g. index.html calls window.appAPI.send)
